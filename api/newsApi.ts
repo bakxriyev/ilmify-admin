@@ -79,7 +79,7 @@ export const newsApi = {
     formData.append('title', data.title);
     formData.append('content', data.content);
     if (data.image) {
-      formData.append('image', data.image);
+      formData.append('file', data.image);
     }
 
     try {
@@ -126,7 +126,7 @@ export const newsApi = {
     const formData = new FormData();
     if (data.title !== undefined) formData.append('title', data.title);
     if (data.content !== undefined) formData.append('content', data.content);
-    if (data.image) formData.append('image', data.image);
+    if (data.image) formData.append('file', data.image);
 
     try {
       const response = await api.patch(`/news/${id}`, formData, {

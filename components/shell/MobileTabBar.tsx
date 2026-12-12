@@ -1,5 +1,6 @@
 'use client';
 
+import { useCenterFeatures } from '@/components/shell/useCenterFeatures';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -15,7 +16,8 @@ const SPRING = { type: 'spring' as const, stiffness: 520, damping: 40, mass: 0.9
 export default function MobileTabBar({ admin }: { admin: ShellAdmin | null }) {
   const pathname = usePathname();
   const [more, setMore] = useState(false);
-  const sections = useMemo(() => filterSections(admin?.role, admin?.permissions ?? null), [admin]);
+  const features = useCenterFeatures();
+  const sections = useMemo(() => filterSections(admin?.role, admin?.permissions ?? null, features), [admin, features]);
   const all = sections.flatMap((s) => s.items);
   const primary = MOBILE_PRIMARY.map((l) => all.find((i) => i.label === l)).filter(Boolean) as NavItem[];
   const active = findActive(pathname);

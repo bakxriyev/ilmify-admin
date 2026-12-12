@@ -2,12 +2,13 @@
 
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { Bot, Send, FileText, MessageSquare, Clock, Users } from 'lucide-react';
+import { Bot, Send, FileText, MessageSquare, Clock, Users, UsersRound } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import Layout from '@/components/Layout';
 
 const subNav = [
   { label: 'Bot ulash', path: '/telegram-bot', icon: Bot },
+  { label: 'Oila guruhlari', path: '/telegram-bot/families', icon: UsersRound },
   { label: 'Foydalanuvchilar', path: '/telegram-bot/users', icon: Users },
   { label: 'Xabar yuborish', path: '/telegram-bot/send', icon: Send },
   { label: 'Shablonlar', path: '/telegram-bot/templates', icon: FileText },

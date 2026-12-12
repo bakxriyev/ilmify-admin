@@ -1,5 +1,6 @@
 'use client';
 
+import { useCenterFeatures } from '@/components/shell/useCenterFeatures';
 import { useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
@@ -26,7 +27,8 @@ export default function CommandMenu({
   const { resolvedTheme, setTheme } = useTheme();
   const role = admin?.role;
   const perms = admin?.permissions ?? null;
-  const sections = useMemo(() => filterSections(role, perms), [role, perms]);
+  const features = useCenterFeatures();
+  const sections = useMemo(() => filterSections(role, perms, features), [role, perms, features]);
   const actions = QUICK_ACTIONS.filter((a) => canSee(a, role, perms));
 
   useEffect(() => {

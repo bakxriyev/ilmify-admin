@@ -1,5 +1,6 @@
 'use client';
 
+import { useCenterFeatures } from '@/components/shell/useCenterFeatures';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -36,7 +37,8 @@ interface SidebarProps {
 
 export default function Sidebar({ collapsed, onToggle, admin, center, onAdminChange, onLogout }: SidebarProps) {
   const pathname = usePathname();
-  const sections = useMemo(() => filterSections(admin?.role, admin?.permissions ?? null), [admin]);
+  const features = useCenterFeatures();
+  const sections = useMemo(() => filterSections(admin?.role, admin?.permissions ?? null, features), [admin, features]);
   const active = findActive(pathname);
   const [open, setOpen] = useState<string[]>([]);
   const [photoOpen, setPhotoOpen] = useState(false);

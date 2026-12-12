@@ -43,6 +43,10 @@ import { cn } from '@/lib/utils';
 import { groupsApi, type Group, type GetAllGroupsParams } from '@/api/groupsApi';
 import { teachersApi, type Teacher } from '@/api/teachersApi';
 import toast from 'react-hot-toast';
+import { GroupCreateSheet } from '@/components/groups/GroupCreateSheet';
+import { GroupCalendarSheet } from '@/components/groups/GroupCalendarSheet';
+import { DayOffDialog } from '@/components/groups/DayOffDialog';
+import { forgetGroups } from '@/components/groups/shared';
 
 const PARITY_OPTIONS = [
   { value: 'all', label: 'Barchasi' },
@@ -128,6 +132,10 @@ export default function GroupsListPage() {
   const [totalPages, setTotalPages] = useState(1);
 
   const [refreshKey, setRefreshKey] = useState(0);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [dayOffOpen, setDayOffOpen] = useState(false);
+  const [calGroup, setCalGroup] = useState<{ id: number; name: string } | null>(null);
+  const changed = () => { forgetGroups(); setRefreshKey(k => k + 1); };
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [groupToDelete, setGroupToDelete] = useState<Group | null>(null);
@@ -376,17 +384,20 @@ export default function GroupsListPage() {
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2.5">
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-2.5">
               <Button variant="outline" onClick={() => setRefreshKey(k => k + 1)} disabled={loading}
                 className="border-gray-300 hover:bg-gray-100 h-9 text-sm shadow-sm">
                 <RefreshCw className={cn('h-4 w-4 mr-2', loading && 'animate-spin')} />
                 Yangilash
               </Button>
-              <Button asChild className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-md shadow-blue-200/50 h-9 text-sm">
-                <Link href="/groups/new">
-                  <Plus className="h-4 w-4 mr-1.5" />
-                  Guruh yaratish
-                </Link>
+              <Button variant="outline" onClick={() => setDayOffOpen(true)}
+                className="border-gray-300 hover:bg-gray-100 h-9 text-sm shadow-sm">
+                <CalendarDays className="h-4 w-4 mr-2" />
+                Bayram / dam kuni
+              </Button>
+              <Button onClick={() => setCreateOpen(true)} className="w-full sm:w-auto bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-md shadow-blue-200/50 h-9 text-sm">
+                <Plus className="h-4 w-4 mr-1.5" />
+                Guruh yaratish
               </Button>
             </div>
           </div>
@@ -658,10 +669,8 @@ export default function GroupsListPage() {
                       </Button>
                     )}
                     {!hasActiveFilters && (
-                      <Button asChild className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md h-9 text-sm">
-                        <Link href="/groups/new">
-                          <Plus className="h-4 w-4 mr-2" /> Guruh yaratish
-                        </Link>
+                      <Button onClick={() => setCreateOpen(true)} className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md h-9 text-sm">
+                        <Plus className="h-4 w-4 mr-2" /> Guruh yaratish
                       </Button>
                     )}
                   </div>
@@ -786,6 +795,11 @@ export default function GroupsListPage() {
                               </TableCell>
                               <TableCell className="text-center">
                                 <div className="flex justify-center gap-0.5" onClick={e => e.stopPropagation()}>
+                                  <Button variant="ghost" size="sm" onClick={() => setCalGroup({ id: Number(group.id), name: group.name })}
+                                    className="h-8 w-8 p-0 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all duration-200"
+                                    title="Dars kalendari" aria-label={`${group.name}: dars kalendari`}>
+                                    <CalendarDays className="h-4 w-4" />
+                                  </Button>
                                   <Button variant="ghost" size="sm" asChild
                                     className="h-8 w-8 p-0 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all duration-200"
                                     title="Batafsil">
@@ -853,6 +867,10 @@ export default function GroupsListPage() {
                               </div>
                             </div>
                             <div className="flex gap-1" onClick={e => e.stopPropagation()}>
+                              <Button variant="ghost" size="sm" onClick={() => setCalGroup({ id: Number(group.id), name: group.name })}
+                                className="h-7 w-7 p-0 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg" aria-label={`${group.name}: dars kalendari`}>
+                                <CalendarDays className="h-3.5 w-3.5" />
+                              </Button>
                               <Button variant="ghost" size="sm" asChild className="h-7 w-7 p-0 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg">
                                 <Link href={`/groups/${group.id}`}><Eye className="h-3.5 w-3.5" /></Link>
                               </Button>
@@ -1053,6 +1071,9 @@ export default function GroupsListPage() {
         </DialogContent>
       </Dialog>
 
+      <GroupCreateSheet open={createOpen} onOpenChange={setCreateOpen} onCreated={changed} />
+      <GroupCalendarSheet group={calGroup} onOpenChange={(o) => !o && setCalGroup(null)} />
+      <DayOffDialog open={dayOffOpen} onOpenChange={setDayOffOpen} onDone={changed} />
     </Layout>
   );
 }

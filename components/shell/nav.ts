@@ -3,8 +3,11 @@ import {
   MapPin, CalendarCheck, DoorOpen, Wallet, CalendarDays, Building2, Receipt,
   Link2, Phone, Sparkles, BookOpen, Bell, BellRing, MessageSquare, Bot, Send,
   FileText, MessagesSquare, History, BarChart3, BadgeDollarSign, ShieldCheck,
-  Activity, AlertCircle, type LucideIcon,
-} from 'lucide-react';
+  Activity, AlertCircle, Newspaper, CircleDot, CreditCard, Smartphone, Layers3, CalendarRange, Table2,
+  BookOpenCheck, Coins, Library, Mic, Trophy, type LucideIcon, UserPlus } from 'lucide-react';
+
+/** Center switches the super admin controls (coins, homework mode, ...). */
+export type NavFeatures = { coins?: boolean; homework_mode?: 'off' | 'simple' | 'units' } | null;
 
 export interface NavLeaf {
   label: string;
@@ -12,6 +15,7 @@ export interface NavLeaf {
   icon: LucideIcon;
   permKey?: string;
   badge?: 'new';
+  feature?: (f: NonNullable<NavFeatures>) => boolean;
 }
 
 export interface NavItem {
@@ -21,6 +25,7 @@ export interface NavItem {
   permKey?: string;
   roleRequired?: 'director';
   children?: NavLeaf[];
+  feature?: (f: NonNullable<NavFeatures>) => boolean;
 }
 
 export interface NavSection {
@@ -37,6 +42,7 @@ export const NAV_SECTIONS: NavSection[] = [
         label: 'Studentlar', icon: GraduationCap, permKey: 'students',
         children: [
           { label: 'Barcha studentlar', path: '/students', icon: Users, permKey: 'students' },
+          { label: 'Yangi o‘quvchilar', path: '/students/intake', icon: UserPlus, permKey: 'students', badge: 'new' },
           { label: 'Shubhali studentlar', path: '/students/suspicious', icon: AlertCircle, permKey: 'students', badge: 'new' },
         ],
       },
@@ -60,6 +66,26 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
+    label: "Ta'lim",
+    items: [
+      { label: 'Uy vazifalari', path: '/homework', icon: BookOpenCheck, permKey: 'groups', feature: (f) => f.homework_mode === 'simple' },
+      { label: 'Unitlar', path: '/lms/units', icon: Layers3, permKey: 'groups', feature: (f) => f.homework_mode === 'units' },
+      { label: 'Dars jadvali', path: '/lms/schedule', icon: CalendarRange, permKey: 'groups' },
+      { label: 'Baholar', path: '/lms/marks', icon: Table2, permKey: 'groups', feature: (f) => f.homework_mode !== 'off' },
+      { label: 'Coin market', path: '/coins/orders', icon: Coins, permKey: 'groups', feature: (f) => !!f.coins },
+      {
+        label: 'IELTS mock', icon: Trophy, permKey: 'groups',
+        children: [
+          { label: 'Mock kunlari', path: '/mock', icon: CalendarDays, permKey: 'groups', badge: 'new' },
+          { label: 'Testlar bazasi', path: '/mock/tests', icon: Library, permKey: 'groups' },
+          { label: 'Speaking', path: '/mock/speaking', icon: Mic, permKey: 'groups' },
+          { label: 'Tekshirish', path: '/mock/review', icon: ClipboardCheck, permKey: 'groups' },
+          { label: 'Natijalar', path: '/mock/results', icon: Trophy, permKey: 'groups' },
+        ],
+      },
+    ],
+  },
+  {
     label: 'Moliya',
     items: [
       {
@@ -69,6 +95,8 @@ export const NAV_SECTIONS: NavSection[] = [
           { label: "Bugungi to'lovlar", path: '/payments/today', icon: CalendarDays, permKey: 'payments' },
           { label: "Chek ma'lumotlari", path: '/payments/settings', icon: Building2, permKey: 'payments' },
           { label: 'Cheklar tarixi', path: '/payments/receipts', icon: Receipt, permKey: 'payments' },
+          { label: 'Onlayn to‘lovlar', path: '/payments/online', icon: Smartphone, permKey: 'payments', badge: 'new' },
+          { label: 'To‘lov turlari', path: '/payments/methods', icon: CreditCard, permKey: 'payments', badge: 'new' },
         ],
       },
       { label: 'Hisobotlar', path: '/reports', icon: BarChart3, permKey: 'reports' },
@@ -94,12 +122,15 @@ export const NAV_SECTIONS: NavSection[] = [
           { label: 'Bildirishnomalar', path: '/notifications', icon: Bell, permKey: 'notifications' },
           { label: 'Avto bildirishnoma', path: '/auto-notification', icon: BellRing, permKey: 'notifications', badge: 'new' },
           { label: 'SMS xabarnoma', path: '/sms', icon: MessageSquare, permKey: 'notifications' },
+          { label: 'Yangiliklar', path: '/news', icon: Newspaper, permKey: 'notifications', badge: 'new' },
+          { label: 'Storylar', path: '/stories', icon: CircleDot, permKey: 'notifications', badge: 'new' },
         ],
       },
       {
         label: 'Telegram Bot', icon: Bot, permKey: 'telegram',
         children: [
           { label: 'Bot ulash', path: '/telegram-bot', icon: Bot, permKey: 'telegram' },
+          { label: 'Oila guruhlari', path: '/telegram-bot/families', icon: UsersRound, permKey: 'telegram' },
           { label: 'Foydalanuvchilar', path: '/telegram-bot/users', icon: Users, permKey: 'telegram' },
           { label: 'Xabar yuborish', path: '/telegram-bot/send', icon: Send, permKey: 'telegram' },
           { label: 'Shablonlar', path: '/telegram-bot/templates', icon: FileText, permKey: 'telegram' },
@@ -132,16 +163,20 @@ export function canSee(
   return perms[item.permKey] === true;
 }
 
+/** Items behind a switch stay hidden until the switches are known. */
+const featureOk = (i: { feature?: (f: NonNullable<NavFeatures>) => boolean }, f: NavFeatures) => !i.feature || (!!f && i.feature(f));
+
 export function filterSections(
   role: string | undefined,
   perms: Record<string, boolean> | null,
+  features: NavFeatures = null,
 ): NavSection[] {
   return NAV_SECTIONS
     .map((s) => ({
       ...s,
       items: s.items
-        .filter((i) => canSee(i, role, perms))
-        .map((i) => (i.children ? { ...i, children: i.children.filter((c) => canSee(c, role, perms)) } : i))
+        .filter((i) => canSee(i, role, perms) && featureOk(i, features))
+        .map((i) => (i.children ? { ...i, children: i.children.filter((c) => canSee(c, role, perms) && featureOk(c, features)) } : i))
         .filter((i) => !i.children || i.children.length > 0),
     }))
     .filter((s) => s.items.length > 0);
@@ -173,7 +208,5 @@ export function findActive(pathname: string): { section?: NavSection; item?: Nav
 /** Extra titles for routes that live outside the sidebar. */
 export const EXTRA_TITLES: Array<[string, string]> = [
   ['/me', 'Mening profilim'],
-  ['/stories', 'Storylar'],
-  ['/news', 'Yangiliklar'],
   ['/lesson', 'Darajalar va darslar'],
 ];

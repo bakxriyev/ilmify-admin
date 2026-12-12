@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { setLastActivity } from './activityTracker';
 import { logoutAndRedirect, tryRefreshToken } from './tokenUtils';
+import { clearSession, getSession, isSuperPath } from './session';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.ilmify-edu.uz';
 // const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
@@ -31,19 +32,22 @@ api.interceptors.request.use(
   (config) => {
     if (typeof window !== 'undefined') {
       setLastActivity();
-      const token = localStorage.getItem('access_token');
+      const token = getSession('access_token');
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;
       }
 
-      try {
-        const admin = JSON.parse(localStorage.getItem('admin') || '{}');
-        if (admin.center_id) config.headers['x-center-id'] = admin.center_id;
-      } catch {}
-      try {
-        const teacherData = JSON.parse(localStorage.getItem('teacher') || '{}');
-        if (teacherData.center_id) config.headers['x-center-id'] = teacherData.center_id;
-      } catch {}
+      // The super admin picks a center per request (x-center-id set by the caller).
+      if (!isSuperPath()) {
+        try {
+          const admin = JSON.parse(localStorage.getItem('admin') || '{}');
+          if (admin.center_id) config.headers['x-center-id'] = admin.center_id;
+        } catch {}
+        try {
+          const teacherData = JSON.parse(localStorage.getItem('teacher') || '{}');
+          if (teacherData.center_id) config.headers['x-center-id'] = teacherData.center_id;
+        } catch {}
+      }
     }
     return config;
   },
@@ -59,10 +63,8 @@ api.interceptors.response.use(
 
     if (status === 403 && msg === 'MARKAZ_BLOKLANGAN') {
       if (typeof window !== 'undefined') {
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('refresh_token');
-        localStorage.removeItem('admin');
-        const isSuperAdmin = window.location.pathname.startsWith('/super-admin');
+        clearSession();
+        const isSuperAdmin = isSuperPath();
         window.location.href = isSuperAdmin ? '/super-admin/login' : '/login';
       }
       return Promise.reject(error);
@@ -81,7 +83,7 @@ api.interceptors.response.use(
         return Promise.reject(error);
       }
 
-      const token = localStorage.getItem('access_token');
+      const token = getSession('access_token');
       if (!token) {
         logoutAndRedirect();
         return Promise.reject(error);
@@ -106,7 +108,7 @@ api.interceptors.response.use(
           logoutAndRedirect();
           return Promise.reject(error);
         }
-        const newToken = localStorage.getItem('access_token') || '';
+        const newToken = getSession('access_token') || '';
         processQueue(null, newToken);
         originalRequest.headers.Authorization = `Bearer ${newToken}`;
         return api(originalRequest);

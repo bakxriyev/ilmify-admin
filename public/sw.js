@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ilmify-v1';
+const CACHE_NAME = 'ilmify-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -9,7 +9,9 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
+  // Only the panel's own files go through here; API calls to the backend go straight to the network,
+  // so a failed or cross-origin request is never turned into an empty cached answer.
+  if (event.request.method !== 'GET' || !event.request.url.startsWith(self.location.origin)) return;
   event.respondWith(
     fetch(event.request)
       .then(response => {

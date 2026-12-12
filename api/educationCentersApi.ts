@@ -23,7 +23,7 @@ export interface EducationCenter {
   tariff_started_at?: string | null;
   tariff_ends_at?: string | null;
   call_center_enabled?: boolean;
-  features?: Record<string, boolean>;
+  features?: Partial<import('./superApi').CenterFeatures> & Record<string, unknown>;
 }
 
 export interface TariffInfo {
@@ -73,6 +73,8 @@ export interface CreateCenterRequest {
   phone?: string;
   tariff_id?: number;
   tariff_duration?: number;
+  /** coins, online_payments, cd_mock, homework_mode, unit_coins, unlock_percent */
+  features?: Partial<import('./superApi').CenterFeatures>;
   admin?: {
     first_name: string;
     last_name: string;

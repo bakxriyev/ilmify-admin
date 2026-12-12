@@ -118,6 +118,9 @@ export default function TodayPaymentsPage() {
       naqt: { label: 'Naqd', class: 'text-green-700 bg-green-50 border-green-200' },
       karta: { label: 'Karta', class: 'text-purple-700 bg-purple-50 border-purple-200' },
       click: { label: 'Click', class: 'text-blue-700 bg-blue-50 border-blue-200' },
+      payme: { label: 'Payme', class: 'text-cyan-700 bg-cyan-50 border-cyan-200' },
+      uzum: { label: 'Uzum Bank', class: 'text-violet-700 bg-violet-50 border-violet-200' },
+      paynet: { label: 'Paynet', class: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
       yarim_naqt_yarim_karta: { label: 'Yarim naqd/karta', class: 'text-orange-700 bg-orange-50 border-orange-200' },
     };
     const m = map[type || ''] || { label: type || '-', class: 'text-gray-600 bg-gray-50 border-gray-200' };

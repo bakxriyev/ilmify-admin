@@ -95,7 +95,7 @@ export default function StudentPaymentsPage() {
                         <td className="p-3 text-center">
                           {(() => {
                             const pt = p.payment_type;
-                            const map: any = { naqt: 'Naqd', karta: 'Karta', click: 'Click', yarim_naqt_yarim_karta: 'Yarim naqd/karta' };
+                            const map: any = { naqt: 'Naqd', karta: 'Karta', click: 'Click', payme: 'Payme', uzum: 'Uzum Bank', paynet: 'Paynet', yarim_naqt_yarim_karta: 'Yarim naqd/karta' };
                             const label = pt ? (map[pt] || pt) : '-';
                             let cls = 'text-gray-400';
                             if (pt === 'naqt') cls = 'text-green-600 bg-green-50 border-green-200';

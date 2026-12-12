@@ -1,95 +1,114 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { motion } from 'framer-motion';
+import { AlertCircle, Eye, EyeOff, Loader2, ShieldCheck } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { AlertCircle, Eye, EyeOff, Shield, Lock, Phone, Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import api from '@/lib/api';
-import toast from 'react-hot-toast';
+import { setSession } from '@/lib/session';
+import { apiError } from '@/api/superApi';
 
 export default function SuperAdminLoginPage() {
   const router = useRouter();
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
-
-  useEffect(() => {
-    ['access_token', 'refresh_token', 'admin', 'teacher'].forEach(k => localStorage.removeItem(k));
-  }, []);
-  const [showPassword, setShowPassword] = useState(false);
+  const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!phone || !password) { setError('Telefon va parolni kiriting'); return; }
+    if (!phone.trim() || !password) {
+      setError('Telefon raqam va parolni kiriting');
+      return;
+    }
+    setLoading(true);
+    setError('');
     try {
-      setLoading(true);
-      setError('');
-      const res = await api.post('/admin/login/phone', { phone_number: phone, password, type: 'super_admin' });
-      const data = res.data;
-      if (data.access_token) {
-        localStorage.setItem('access_token', data.access_token);
-        localStorage.setItem('refresh_token', data.refresh_token);
-        localStorage.setItem('admin', JSON.stringify(data.admin || data.user));
-        toast.success('Xush kelibsiz!!');
-        router.push('/super-admin');
-      }
-    } catch (err: any) {
-      const msg = err.response?.data?.message || 'Login xatolik';
-      setError(msg);
-      toast.error(msg);
-    } finally {
+      // The server refuses any account that is not a super admin for this login type.
+      const { data } = await api.post('/admin/login/phone', { phone_number: phone.trim(), password, type: 'super_admin' });
+      if (!data?.access_token) throw new Error('no token');
+      setSession('access_token', data.access_token);
+      if (data.refresh_token) setSession('refresh_token', data.refresh_token);
+      setSession('admin', JSON.stringify(data.admin || data.user || {}));
+      router.replace('/super-admin');
+    } catch (err) {
+      setError(apiError(err, 'Telefon raqam yoki parol noto‘g‘ri'));
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 flex items-center justify-center p-4">
-      <Card className="w-full max-w-md bg-white/95 backdrop-blur shadow-2xl border-0 rounded-2xl">
-        <CardHeader className="text-center pb-4">
-          <div className="w-16 h-16 bg-gradient-to-br from-purple-600 to-indigo-700 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
-            <Shield className="h-8 w-8 text-white" />
+    <div className="relative grid min-h-dvh place-items-center p-4">
+      <div className="lg-ground" aria-hidden />
+      <motion.div
+        initial={{ opacity: 0, y: 8, filter: 'blur(6px)' }}
+        animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+        transition={{ duration: 0.32, ease: [0.2, 0.9, 0.25, 1] }}
+        className="lg-panel relative w-full max-w-[400px] rounded-[28px] p-6 sm:p-8"
+      >
+        <div className="mb-7 flex items-center gap-3">
+          <div className="grid size-11 place-items-center rounded-[14px] bg-[var(--foreground)] text-[var(--background)] shadow-[0_8px_20px_-8px_rgb(15_23_42/0.5)]">
+            <ShieldCheck className="size-[22px]" strokeWidth={1.9} />
           </div>
-          <CardDescription className="text-gray-500">O'quv markazlarini boshqarish paneli</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleLogin} className="space-y-4">
-            {error && (
-              <Alert variant="destructive" className="border-red-200 bg-red-50">
-                <AlertCircle className="h-4 w-4" />
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
-            <div className="space-y-2">
-              <Label htmlFor="phone" className="text-gray-700">Telefon raqam</Label>
-              <div className="relative">
-                <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                <Input id="phone" type="tel" value={phone} onChange={e => setPhone(e.target.value)}
-                  placeholder="+998901234567" className="pl-10 border-gray-300" required />
-              </div>
+          <div>
+            <h1 className="text-[22px] font-bold leading-tight tracking-[-0.02em]">Platformaga kirish</h1>
+            <p className="text-sm text-[var(--muted-foreground)]">Ilmify super admin paneli</p>
+          </div>
+        </div>
+
+        <form onSubmit={submit} className="space-y-4" noValidate>
+          <div className="space-y-1.5">
+            <Label htmlFor="sa-phone">Telefon raqam</Label>
+            <Input
+              id="sa-phone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="username"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+998 90 123 45 67"
+              className="h-11"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="sa-pass">Parol</Label>
+            <div className="relative">
+              <Input
+                id="sa-pass"
+                type={show ? 'text' : 'password'}
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="h-11 pr-11"
+              />
+              <button
+                type="button"
+                onClick={() => setShow((s) => !s)}
+                aria-label={show ? 'Parolni yashirish' : 'Parolni ko‘rsatish'}
+                className="absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-[9px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+              >
+                {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </button>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="password" className="text-gray-700">Parol</Label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                <Input id="password" type={showPassword ? 'text' : 'password'} value={password}
-                  onChange={e => setPassword(e.target.value)} className="pl-10 pr-10 border-gray-300" required />
-                <button type="button" onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
-            <Button type="submit" disabled={loading} className="w-full bg-gradient-to-r from-purple-600 to-indigo-700 hover:from-purple-700 hover:to-indigo-800 text-white font-semibold py-2.5">
-              {loading ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Kirish...</> : 'Kirish'}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+          </div>
+
+          {error && (
+            <p role="alert" className="flex items-start gap-2 rounded-[12px] bg-[color-mix(in_oklab,var(--bad)_10%,transparent)] px-3 py-2.5 text-sm text-[var(--bad)]">
+              <AlertCircle className="mt-0.5 size-4 shrink-0" /> {error}
+            </p>
+          )}
+
+          <Button type="submit" disabled={loading} className="h-11 w-full text-[15px]">
+            {loading ? <Loader2 className="animate-spin" /> : null}
+            {loading ? 'Tekshirilmoqda…' : 'Kirish'}
+          </Button>
+        </form>
+        <p className="mt-5 text-center text-xs text-[var(--faint)]">Markaz administratori? <a href="/login" className="text-[var(--accent-ink)] underline-offset-4 hover:underline">Markaz paneliga kiring</a></p>
+      </motion.div>
     </div>
   );
 }

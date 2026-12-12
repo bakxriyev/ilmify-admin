@@ -1,148 +1,173 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useRouter, usePathname } from 'next/navigation';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { Button } from '@/components/ui/button';
-import { Loader2, Shield, BarChart3, Package, Building2, LogOut, Menu, X, MessageSquare } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { MotionConfig, motion } from 'framer-motion';
+import { Building2, Inbox, LayoutGrid, Library, Loader2, LogOut, Package, ShieldCheck } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { decodeToken } from '@/lib/tokenUtils';
+import { clearSession, getSession } from '@/lib/session';
+
+const NAV = [
+  { href: '/super-admin', label: 'Umumiy', icon: LayoutGrid, match: (p: string) => p === '/super-admin' },
+  { href: '/super-admin/centers', label: 'Markazlar', icon: Building2, match: (p: string) => p.startsWith('/super-admin/centers') },
+  { href: '/super-admin/tariffs', label: 'Tariflar', icon: Package, match: (p: string) => p.startsWith('/super-admin/tariffs') },
+  { href: '/super-admin/applications', label: 'Arizalar', icon: Inbox, match: (p: string) => p.startsWith('/super-admin/applications') },
+  { href: '/super-admin/mock', label: 'IELTS baza', icon: Library, match: (p: string) => p.startsWith('/super-admin/mock') },
+];
+
+const LENS = { type: 'spring' as const, stiffness: 520, damping: 40, mass: 0.9 };
+
+interface SuperAdmin {
+  full_name?: string;
+  phone_number?: string;
+  role?: string;
+}
+
+/** A super admin session: a live token whose role is super_admin. */
+function readSession(token: string | null): SuperAdmin | null {
+  const p = token ? decodeToken(token) : null;
+  if (!p || p.role !== 'super_admin' || !p.exp || Date.now() >= p.exp * 1000) return null;
+  try {
+    return { ...JSON.parse(getSession('admin') || '{}'), role: p.role };
+  } catch {
+    return { role: p.role };
+  }
+}
+
+const noop = () => () => {};
 
 export default function SuperAdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const isLogin = pathname === '/super-admin/login';
+  // undefined on the server, the stored token (or '') in the browser.
+  const token = useSyncExternalStore(noop, () => getSession('access_token') || '', () => undefined);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const me = useMemo(() => (token === undefined ? undefined : readSession(token)), [token, pathname]);
 
   useEffect(() => {
-    const isLoginPage = pathname === '/super-admin/login';
-    if (isLoginPage) {
-      setLoading(false);
-      return;
-    }
-    const token = localStorage.getItem('access_token');
-    if (!token) {
-      router.replace('/super-admin/login');
-      return;
-    }
-    setLoading(false);
-  }, [router, pathname]);
-
-  const handleLogout = () => {
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('refresh_token');
-    localStorage.removeItem('admin');
+    if (isLogin || me !== null) return;
+    clearSession();
     router.replace('/super-admin/login');
-  };
+  }, [isLogin, me, router]);
 
-  if (loading) {
+  if (isLogin) return <>{children}</>;
+
+  if (!me) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-10 w-10 animate-spin text-purple-600" />
-          <p className="text-gray-500 text-sm">Yuklanmoqda...</p>
-        </div>
+      <div className="relative grid min-h-dvh place-items-center">
+        <div className="lg-ground" aria-hidden />
+        <Loader2 className="relative size-6 animate-spin text-[var(--accent)]" aria-label="Yuklanmoqda" />
       </div>
     );
   }
 
-  const navLinks = [
-    { href: '/super-admin', label: 'Dashboard', icon: BarChart3 },
-    { href: '/super-admin', label: "Markazlar", icon: Building2, matchFn: (p: string) => p === '/super-admin' || p.startsWith('/super-admin/centers') },
-    { href: '/super-admin/tariffs', label: 'Tariflar', icon: Package },
-    { href: '/super-admin/applications', label: 'Zayafkalar', icon: MessageSquare },
-  ];
-
-  const isActive = (link: typeof navLinks[0]) => {
-    if (link.matchFn) return link.matchFn(pathname);
-    return pathname === link.href;
+  const logout = () => {
+    clearSession();
+    router.replace('/super-admin/login');
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="flex h-screen overflow-hidden">
-        {/* Mobile overlay */}
-        {sidebarOpen && (
-          <div className="fixed inset-0 bg-black/60 z-20 md:hidden" onClick={() => setSidebarOpen(false)} />
-        )}
+    <MotionConfig reducedMotion="user">
+      <div className="relative min-h-dvh w-full">
+        <div className="lg-ground" aria-hidden />
 
-        {/* Sidebar */}
-        <aside className={`${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0 fixed md:relative z-30 w-64 h-full bg-gray-900 text-white transition-all duration-300 flex flex-col`}>
-          {/* Logo area */}
-          <div className="p-5 border-b border-gray-800">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 bg-gradient-to-br from-purple-600 to-indigo-700 rounded-xl shadow-lg">
-                <Shield className="h-6 w-6 text-white" />
-              </div>
-              <div>
-                <h2 className="font-bold text-lg text-white">Super Admin</h2>
-                <p className="text-xs text-gray-500">Boshqaruv paneli</p>
-              </div>
+        {/* Desktop rail */}
+        <aside
+          aria-label="Super admin menyusi"
+          className="lg-chrome fixed bottom-3 left-3 top-3 z-40 hidden w-[240px] flex-col rounded-[26px] md:flex"
+        >
+          <div className="flex items-center gap-3 px-4 pb-4 pt-4">
+            <div className="grid size-10 shrink-0 place-items-center rounded-[12px] bg-[var(--foreground)] text-[var(--background)] shadow-[0_6px_16px_-6px_rgb(15_23_42/0.45)]">
+              <ShieldCheck className="size-5" strokeWidth={1.9} />
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-[15px] font-semibold leading-tight tracking-[-0.01em]">Ilmify platforma</p>
+              <p className="mt-0.5 truncate text-xs text-[var(--muted-foreground)]">Super admin</p>
             </div>
           </div>
-
-          {/* Navigation */}
-          <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-            {navLinks.map(link => {
-              const Icon = link.icon;
-              const active = isActive(link);
+          <nav className="flex-1 space-y-0.5 px-3">
+            {NAV.map((n) => {
+              const active = n.match(pathname);
               return (
                 <Link
-                  key={link.label}
-                  href={link.href}
-                  onClick={() => setSidebarOpen(false)}
-                  className={`flex items-center gap-3 px-4 py-2.5 rounded-lg transition-all duration-200 ${
-                    active
-                      ? 'bg-gradient-to-r from-purple-600/30 to-purple-700/20 text-purple-300 font-medium border-l-2 border-purple-500'
-                      : 'text-gray-400 hover:text-gray-200 hover:bg-gray-800/60 border-l-2 border-transparent'
-                  }`}
+                  key={n.href}
+                  href={n.href}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'relative flex h-10 items-center gap-3 rounded-[12px] px-3 text-[14px] font-medium transition-colors',
+                    active ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)] hover:bg-[color-mix(in_oklab,var(--foreground)_6%,transparent)] hover:text-[var(--foreground)]',
+                  )}
                 >
-                  <Icon className="h-5 w-5 shrink-0" />
-                  <span>{link.label}</span>
+                  {active && <motion.span layoutId="sa-lens" transition={LENS} className="lg-lens absolute inset-0 rounded-[12px]" />}
+                  <n.icon className={cn('relative size-[18px]', active && 'text-[var(--accent)]')} strokeWidth={1.9} />
+                  <span className="relative">{n.label}</span>
                 </Link>
               );
             })}
           </nav>
-
-          {/* Logout */}
-          <div className="p-4 border-t border-gray-800">
-            <button
-              onClick={handleLogout}
-              className="flex items-center gap-3 px-4 py-2.5 w-full rounded-lg text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-all duration-200 border-l-2 border-transparent hover:border-red-500"
-            >
-              <LogOut className="h-5 w-5 shrink-0" />
-              <span>Chiqish</span>
-            </button>
+          <div className="px-3 pb-3">
+            <div className="mx-2 mb-2 h-px bg-[var(--border)]" />
+            <div className="flex items-center gap-3 rounded-[14px] p-2">
+              <div className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[13px] font-semibold text-[var(--accent-ink)]">
+                {(me.full_name || 'S').trim().charAt(0).toUpperCase()}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13.5px] font-semibold leading-tight">{me.full_name || 'Super admin'}</p>
+                <p className="mt-0.5 truncate text-xs text-[var(--muted-foreground)]">{me.phone_number || 'Platforma egasi'}</p>
+              </div>
+              <button
+                type="button"
+                onClick={logout}
+                aria-label="Chiqish"
+                title="Chiqish"
+                className="grid size-8 place-items-center rounded-[10px] text-[var(--muted-foreground)] transition-colors hover:bg-[color-mix(in_oklab,var(--bad)_12%,transparent)] hover:text-[var(--bad)]"
+              >
+                <LogOut className="size-[17px]" strokeWidth={1.9} />
+              </button>
+            </div>
           </div>
         </aside>
 
-        {/* Main content */}
-        <div className="flex-1 flex flex-col overflow-hidden">
-          {/* Header */}
-          <header className="bg-white shadow-sm border-b border-gray-200 px-4 md:px-6 py-3 flex items-center justify-between flex-shrink-0">
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => setSidebarOpen(!sidebarOpen)}
-                className="md:hidden p-2 rounded-lg hover:bg-gray-100 text-gray-600"
-              >
-                {sidebarOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-              </button>
-              <div className="hidden md:flex items-center gap-2">
-                <Shield className="h-5 w-5 text-purple-600" />
-                <h1 className="text-lg font-bold text-gray-900">Super Admin Panel</h1>
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 bg-gradient-to-br from-purple-600 to-indigo-700 rounded-lg flex items-center justify-center">
-                <Shield className="h-4 w-4 text-white" />
-              </div>
-            </div>
-          </header>
+        {/* Mobile top bar */}
+        <header className="lg-chrome fixed inset-x-2 top-2 z-40 flex h-14 items-center gap-3 rounded-[20px] px-3 md:hidden">
+          <div className="grid size-9 place-items-center rounded-[11px] bg-[var(--foreground)] text-[var(--background)]">
+            <ShieldCheck className="size-[18px]" strokeWidth={1.9} />
+          </div>
+          <p className="flex-1 truncate text-[15px] font-semibold">Ilmify platforma</p>
+          <button type="button" onClick={logout} aria-label="Chiqish" className="lg-control grid size-9 place-items-center rounded-full text-[var(--bad)]">
+            <LogOut className="size-[17px]" strokeWidth={1.9} />
+          </button>
+        </header>
 
-          {/* Page content */}
-          <main className="flex-1 overflow-y-auto bg-gray-50">
-            {children}
-          </main>
-        </div>
+        {/* Mobile tabs */}
+        <nav
+          aria-label="Bo‘limlar"
+          className="lg-chrome fixed inset-x-2 bottom-[max(8px,env(safe-area-inset-bottom))] z-40 grid h-[62px] grid-cols-4 rounded-[22px] p-1 md:hidden"
+        >
+          {NAV.map((n) => {
+            const active = n.match(pathname);
+            return (
+              <Link
+                key={n.href}
+                href={n.href}
+                aria-current={active ? 'page' : undefined}
+                className={cn('relative flex flex-col items-center justify-center gap-0.5 rounded-[18px] text-[11px] font-medium', active ? 'text-[var(--accent-ink)]' : 'text-[var(--muted-foreground)]')}
+              >
+                {active && <motion.span layoutId="sa-tab" transition={LENS} className="lg-lens absolute inset-0 rounded-[18px]" />}
+                <n.icon className="relative size-[19px]" strokeWidth={1.9} />
+                <span className="relative">{n.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        <main className="relative z-10 min-h-dvh w-full pb-[calc(86px+env(safe-area-inset-bottom))] pt-[72px] md:pb-8 md:pl-[268px] md:pr-4 md:pt-4">
+          {children}
+        </main>
       </div>
-    </div>
+    </MotionConfig>
   );
 }
