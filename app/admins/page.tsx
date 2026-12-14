@@ -7,7 +7,7 @@ import Layout from '@/components/Layout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { adminApi, type Admin } from '@/api/adminApi';
+import { adminApi, type Admin } from '@/services/adminApi';
 import { Plus, User, Trash2, Shield, RefreshCw, Phone, Mail } from 'lucide-react';
 import toast from 'react-hot-toast';
 

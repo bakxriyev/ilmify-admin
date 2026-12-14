@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { storiesApi, Story, GetAllStoriesParams } from '@/api/stories';
+import { storiesApi, Story, GetAllStoriesParams } from '@/services/stories';
 import { Heart, Eye, Upload, X, Loader2, Play, Pencil, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Layout from '@/components/Layout';

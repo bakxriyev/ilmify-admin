@@ -11,8 +11,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { MockNav } from '@/components/mock/MockNav';
 import { StatusPill } from '@/components/mock/bits';
 import { SessionDialog } from '@/components/mock/SessionDialog';
-import { MONTHS_SHORT, mockApi, tashkent, when, type MockSession } from '@/api/mockApi';
-import { apiError, som } from '@/api/superApi';
+import { MONTHS_SHORT, mockApi, tashkent, when, type MockSession } from '@/services/mockApi';
+import { apiError, som } from '@/services/superApi';
 import { cn } from '@/lib/utils';
 
 export default function MockSessionsPage() {

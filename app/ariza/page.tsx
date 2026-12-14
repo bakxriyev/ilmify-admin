@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { centerApplicationsApi } from '@/api/centerApplicationsApi';
+import { centerApplicationsApi } from '@/services/centerApplicationsApi';
 
 const REGIONS = [
   'Toshkent shahar',

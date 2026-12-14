@@ -17,8 +17,8 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Search, UserPlus, X, Users, Loader2, Plus, ChevronDown } from 'lucide-react';
-import { studentsApi, type Student } from '../api/studentApi';
-import { groupStudentsApi } from '../api/groupStudentApi';
+import { studentsApi, type Student } from '../services/studentApi';
+import { groupStudentsApi } from '../services/groupStudentApi';
 import toast from 'react-hot-toast';
 
 interface AddStudentsModalProps {

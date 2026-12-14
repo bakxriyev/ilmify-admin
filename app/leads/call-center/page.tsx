@@ -18,8 +18,8 @@ import {
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
-import { leadsApi, type Lead } from '@/api/leadsApi';
-import { groupsApi, type Group } from '@/api/groupsApi';
+import { leadsApi, type Lead } from '@/services/leadsApi';
+import { groupsApi, type Group } from '@/services/groupsApi';
 import {
   Phone, Search, RefreshCw, Loader2, Sparkles, X, Users, UserX,
 } from 'lucide-react';

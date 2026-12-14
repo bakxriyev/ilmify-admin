@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
-import { notificationApi } from '@/api/notificationApi';
+import { notificationApi } from '@/services/notificationApi';
 import { useNotificationSocket } from './useNotificationSocket';
 
 interface Notification {

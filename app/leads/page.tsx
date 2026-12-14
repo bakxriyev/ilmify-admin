@@ -18,9 +18,9 @@ import {
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
-import { leadsApi, type Lead } from '@/api/leadsApi';
-import { leadSourcesApi, type LeadSource } from '@/api/leadSourcesApi';
-import { groupsApi, type Group } from '@/api/groupsApi';
+import { leadsApi, type Lead } from '@/services/leadsApi';
+import { leadSourcesApi, type LeadSource } from '@/services/leadSourcesApi';
+import { groupsApi, type Group } from '@/services/groupsApi';
 import {
   Users, Phone, Search, RefreshCw, MessageSquare, Loader2, Sparkles, X,
 } from 'lucide-react';

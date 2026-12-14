@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line } from 'recharts';
 import { TrendingUp, Send, CheckCircle, XCircle, Clock, Loader2 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
-import { smsApi } from '@/api/smsApi';
+import { smsApi } from '@/services/smsApi';
 import type { SmsStats } from '@/types/sms.types';
 
 export default function SmsStatsDashboard() {

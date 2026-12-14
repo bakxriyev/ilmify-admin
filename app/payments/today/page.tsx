@@ -9,7 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
-import { paymentsApi, type Payment } from '@/api/paymentsApi';
+import { paymentsApi, type Payment } from '@/services/paymentsApi';
 import {
   Wallet, RefreshCw, Banknote, CreditCard, SplitSquareHorizontal,
   CalendarDays, DollarSign, ChevronLeft, ChevronRight,

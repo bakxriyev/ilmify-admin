@@ -30,7 +30,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { debounce } from 'lodash';
-import { roomsApi, type Room } from '@/api/roomsApi';
+import { roomsApi, type Room } from '@/services/roomsApi';
 import toast from 'react-hot-toast';
 
 export default function RoomsPage() {

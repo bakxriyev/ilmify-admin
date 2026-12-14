@@ -11,10 +11,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
-import { paymentsApi, type GroupPaymentSummary } from '@/api/paymentsApi';
-import { groupsApi, type Group } from '@/api/groupsApi';
-import { academySettingsApi } from '@/api/academySettingsApi';
-import { receiptApi } from '@/api/receiptApi';
+import { paymentsApi, type GroupPaymentSummary } from '@/services/paymentsApi';
+import { groupsApi, type Group } from '@/services/groupsApi';
+import { academySettingsApi } from '@/services/academySettingsApi';
+import { receiptApi } from '@/services/receiptApi';
 import { printReceipt } from '@/lib/printReceipt';
 import { ArrowLeft, Wallet, CheckCircle, XCircle, Clock, Users, Printer } from 'lucide-react';
 import toast from 'react-hot-toast';

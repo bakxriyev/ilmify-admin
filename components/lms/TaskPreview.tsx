@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import { Check, Mic } from 'lucide-react';
-import type { TaskContent, TaskType } from '@/api/lmsApi';
-import { fileUrl } from '@/api/superApi';
+import type { TaskContent, TaskType } from '@/services/lmsApi';
+import { fileUrl } from '@/services/superApi';
 import { cn } from '@/lib/utils';
 import { LETTERS, parseBlanks } from './taskTypes';
 

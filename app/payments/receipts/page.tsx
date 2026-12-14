@@ -5,7 +5,7 @@ import Layout from '@/components/Layout';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { receiptApi, type Receipt } from '@/api/receiptApi';
+import { receiptApi, type Receipt } from '@/services/receiptApi';
 import { ReceiptIcon, RefreshCw, Printer, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
 
 const statusColors: Record<string, string> = {

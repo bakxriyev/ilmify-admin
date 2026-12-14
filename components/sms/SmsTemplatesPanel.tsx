@@ -5,7 +5,7 @@ import { FileText, MessageSquare, Eye, Copy, CheckCircle, Smartphone, BookOpen, 
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { smsApi } from '@/api/smsApi';
+import { smsApi } from '@/services/smsApi';
 import type { SmsTemplate } from '@/types/sms.types';
 import toast from 'react-hot-toast';
 

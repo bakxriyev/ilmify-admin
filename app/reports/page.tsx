@@ -7,10 +7,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { dashboardApi, type DashboardStats } from '@/api/dashboard';
-import { paymentsApi, type GroupPaymentSummary } from '@/api/paymentsApi';
-import { reportsApi, type DailyListItem, type DailyReport, type ReportOverview } from '@/api/reportsApi';
-import { expensesApi } from '@/api/expensesApi';
+import { dashboardApi, type DashboardStats } from '@/services/dashboard';
+import { paymentsApi, type GroupPaymentSummary } from '@/services/paymentsApi';
+import { reportsApi, type DailyListItem, type DailyReport, type ReportOverview } from '@/services/reportsApi';
+import { expensesApi } from '@/services/expensesApi';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   LineChart, Line,

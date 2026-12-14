@@ -16,14 +16,14 @@ import {
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from '@/components/ui/dialog';
-import { paymentsApi, type GroupPaymentSummary, type PaymentStats } from '@/api/paymentsApi';
-import { receiptApi } from '@/api/receiptApi';
-import { academySettingsApi } from '@/api/academySettingsApi';
+import { paymentsApi, type GroupPaymentSummary, type PaymentStats } from '@/services/paymentsApi';
+import { receiptApi } from '@/services/receiptApi';
+import { academySettingsApi } from '@/services/academySettingsApi';
 import { printReceipt } from '@/lib/printReceipt';
 import type { ReceiptLineItem } from '@/lib/printReceipt';
 
-import { groupsApi, type Group } from '@/api/groupsApi';
-import { studentsApi, type Student } from '@/api/studentApi';
+import { groupsApi, type Group } from '@/services/groupsApi';
+import { studentsApi, type Student } from '@/services/studentApi';
 import {
   Wallet, CheckCircle, XCircle, Clock, Plus, Search,
   RefreshCw, ChevronRight, ChevronLeft, ChevronDown, Filter, AlertCircle, Users, CalendarDays, Download, Loader2,

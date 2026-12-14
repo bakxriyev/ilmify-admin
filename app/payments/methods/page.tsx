@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { apiError, onlinePaymentsApi, type PaymentMethod, type Provider } from '@/api/onlinePaymentsApi';
+import { apiError, onlinePaymentsApi, type PaymentMethod, type Provider } from '@/services/onlinePaymentsApi';
 import { HOOK_LABEL, PROVIDERS, ProviderMark, cardGroups } from '@/components/payments/providers';
 import { cn } from '@/lib/utils';
 

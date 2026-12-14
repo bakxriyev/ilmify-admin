@@ -11,7 +11,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog';
 import toast from 'react-hot-toast';
-import { telegramBotApi, getCenterIdOrThrow } from '@/api/telegramBotApi';
+import { telegramBotApi, getCenterIdOrThrow } from '@/services/telegramBotApi';
 
 export default function UsersPage() {
   const [centerId, setCenterId] = useState<number | null>(null);

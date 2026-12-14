@@ -51,7 +51,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Checkbox } from '@/components/ui/checkbox';
 import { debounce } from 'lodash';
 import * as XLSX from 'xlsx';
-import { teachersApi, type Teacher, type GetAllTeachersParams, getTeacherGroups } from '@/api/teachersApi';
+import { teachersApi, type Teacher, type GetAllTeachersParams, getTeacherGroups } from '@/services/teachersApi';
 import toast from 'react-hot-toast';
 
 interface FilterParams {

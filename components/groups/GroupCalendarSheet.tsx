@@ -7,9 +7,9 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { lmsApi, type DayType, type Lesson, type ScheduleMonth } from '@/api/lmsApi';
-import { dayOffApi, todayIso, UZ_MONTHS } from '@/api/intakeApi';
-import { apiError } from '@/api/superApi';
+import { lmsApi, type DayType, type Lesson, type ScheduleMonth } from '@/services/lmsApi';
+import { dayOffApi, todayIso, UZ_MONTHS } from '@/services/intakeApi';
+import { apiError } from '@/services/superApi';
 import { cn } from '@/lib/utils';
 
 const WEEK = ['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'];

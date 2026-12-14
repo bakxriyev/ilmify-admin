@@ -18,7 +18,7 @@ import {
   DialogDescription, DialogFooter,
 } from '@/components/ui/dialog';
 import { useSendSms } from '@/hooks/useSms';
-import { smsApi } from '@/api/smsApi';
+import { smsApi } from '@/services/smsApi';
 import type { SmsTemplate, StudentBrief, RecipientType } from '@/types/sms.types';
 import toast from 'react-hot-toast';
 

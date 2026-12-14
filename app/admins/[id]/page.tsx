@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
-import { adminApi, type Admin } from '@/api/adminApi';
+import { adminApi, type Admin } from '@/services/adminApi';
 import { ArrowLeft, User, Phone, Mail, Save, Shield } from 'lucide-react';
 import toast from 'react-hot-toast';
 

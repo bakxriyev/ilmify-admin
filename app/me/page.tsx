@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { adminApi } from '@/api/adminApi';
+import { adminApi } from '@/services/adminApi';
 import { Camera, Save, Lock, User, Mail, Phone, ArrowLeft, Eye, EyeOff, CheckCircle, AlertCircle, Shield } from 'lucide-react';
 import { cn } from '@/lib/utils';
 

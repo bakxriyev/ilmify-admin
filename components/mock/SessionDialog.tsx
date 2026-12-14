@@ -8,8 +8,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { fromLocalInput, mockApi, toLocalInput, type MockSession, type MockTestRow } from '@/api/mockApi';
-import { apiError } from '@/api/superApi';
+import { fromLocalInput, mockApi, toLocalInput, type MockSession, type MockTestRow } from '@/services/mockApi';
+import { apiError } from '@/services/superApi';
 
 /** Creates or edits one exam day: test, start, number of CD computers, price, result date. */
 export function SessionDialog({ open, session, onClose, onSaved }: { open: boolean; session: MockSession | null; onClose: () => void; onSaved: (id: number) => void }) {

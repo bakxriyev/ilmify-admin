@@ -10,7 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import toast from 'react-hot-toast';
-import { telegramBotApi, getCenterIdOrThrow } from '../../api/telegramBotApi';
+import { telegramBotApi, getCenterIdOrThrow } from '../../services/telegramBotApi';
 
 export default function TelegramBotPage() {
   const [loading, setLoading] = useState(true);

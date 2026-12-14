@@ -9,8 +9,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { MockNav } from '@/components/mock/MockNav';
 import { BandChip } from '@/components/mock/bits';
 import { ExamDetailDialog } from '@/components/mock/ExamDetail';
-import { mockApi, when, type MockSession, type ResultRow } from '@/api/mockApi';
-import { apiError } from '@/api/superApi';
+import { mockApi, when, type MockSession, type ResultRow } from '@/services/mockApi';
+import { apiError } from '@/services/superApi';
 import { cn } from '@/lib/utils';
 
 const MIN = [9, 8, 7.5, 7, 6.5, 6, 5.5, 5, 4];

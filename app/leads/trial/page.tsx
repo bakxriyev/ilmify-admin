@@ -15,7 +15,7 @@ import {
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from '@/components/ui/dialog';
-import { groupStudentsApi, type GroupStudent } from '@/api/groupStudentApi';
+import { groupStudentsApi, type GroupStudent } from '@/services/groupStudentApi';
 import {
   Sparkles, Users, Phone, RefreshCw, CheckCircle, XCircle, Loader2, GraduationCap, Calendar, Search, X,
 } from 'lucide-react';

@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { BookOpenCheck, Building2, Coins, CreditCard, Headphones, Languages, Layers3 } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
-import type { CenterFeatures, HomeworkMode } from '@/api/superApi';
+import type { CenterFeatures, HomeworkMode } from '@/services/superApi';
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'mute';
 

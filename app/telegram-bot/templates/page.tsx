@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import toast from 'react-hot-toast';
-import { telegramBotApi, getCenterIdOrThrow } from '@/api/telegramBotApi';
+import { telegramBotApi, getCenterIdOrThrow } from '@/services/telegramBotApi';
 
 export default function TemplatesPage() {
   const [centerId, setCenterId] = useState<number | null>(null);

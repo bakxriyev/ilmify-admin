@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { groupsApi } from '@/api/groupsApi';
+import { groupsApi } from '@/services/groupsApi';
 
 export interface GroupLite { id: number; name: string; teacher: string }
 

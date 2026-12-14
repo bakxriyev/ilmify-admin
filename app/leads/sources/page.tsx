@@ -11,9 +11,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from '@/components/ui/dialog';
-import { leadSourcesApi, type LeadSource } from '@/api/leadSourcesApi';
-import { coursesApi, type Course } from '@/api/coursesApi';
-import { educationCentersApi } from '@/api/educationCentersApi';
+import { leadSourcesApi, type LeadSource } from '@/services/leadSourcesApi';
+import { coursesApi, type Course } from '@/services/coursesApi';
+import { educationCentersApi } from '@/services/educationCentersApi';
 import {
   Link, Plus, Trash2, Copy, Check, Globe,
   Search, ExternalLink, Sparkles, Zap, ChevronDown, X,

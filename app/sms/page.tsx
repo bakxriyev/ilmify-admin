@@ -8,8 +8,8 @@ import SmsLogTable from '@/components/sms/SmsLogTable';
 import SmsStatsDashboard from '@/components/sms/SmsStatsDashboard';
 import SmsSettings from '@/components/sms/SmsSettings';
 import SmsTemplatesPanel from '@/components/sms/SmsTemplatesPanel';
-import { smsApi } from '@/api/smsApi';
-import { getCenterIdOrThrow } from '@/api/telegramBotApi';
+import { smsApi } from '@/services/smsApi';
+import { getCenterIdOrThrow } from '@/services/telegramBotApi';
 import type { SmsTemplate } from '@/types/sms.types';
 
 type Tab = 'send' | 'templates' | 'history' | 'stats' | 'settings';

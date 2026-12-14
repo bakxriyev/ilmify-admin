@@ -16,7 +16,7 @@ import {
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { notificationApi } from '@/api/notificationApi';
+import { notificationApi } from '@/services/notificationApi';
 import { useNotificationSocket } from '@/lib/useNotificationSocket';
 import { EXTRA_TITLES, findActive } from './shell/nav';
 import { centerLogoUrl, roleLabel, tariffStatus, type ShellAdmin, type ShellCenter } from './shell/useShellData';

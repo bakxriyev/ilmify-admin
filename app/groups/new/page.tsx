@@ -18,9 +18,9 @@ import {
   School, Layers, ArrowRight,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { groupsApi, type CreateGroupRequest } from '@/api/groupsApi';
-import { teachersApi, type Teacher } from '@/api/teachersApi';
-import { roomsApi, type Room } from '@/api/roomsApi';
+import { groupsApi, type CreateGroupRequest } from '@/services/groupsApi';
+import { teachersApi, type Teacher } from '@/services/teachersApi';
+import { roomsApi, type Room } from '@/services/roomsApi';
 import toast from 'react-hot-toast';
 
 export default function CreateGroupPage() {

@@ -1,5 +1,5 @@
 import { CreditCard } from 'lucide-react';
-import type { Provider } from '@/api/onlinePaymentsApi';
+import type { Provider } from '@/services/onlinePaymentsApi';
 import { cn } from '@/lib/utils';
 
 export interface Field {

@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import toast from 'react-hot-toast';
-import { telegramBotApi, getCenterIdOrThrow } from '@/api/telegramBotApi';
+import { telegramBotApi, getCenterIdOrThrow } from '@/services/telegramBotApi';
 
 const statusLabels: Record<string, { label: string; color: string }> = {
   pending: { label: 'Kutilmoqda', color: 'bg-yellow-500' },

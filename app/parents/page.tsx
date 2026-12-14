@@ -50,8 +50,8 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Progress } from '@/components/ui/progress';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { debounce } from 'lodash';
-import { parentsApi, type Parent, type ParentStudent } from '../../api/parentsApi';
-import { studentsApi, type Student } from '../../api/studentApi';
+import { parentsApi, type Parent, type ParentStudent } from '../../services/parentsApi';
+import { studentsApi, type Student } from '../../services/studentApi';
 import toast from 'react-hot-toast';
 
 export default function ParentsPage() {

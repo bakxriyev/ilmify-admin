@@ -6,8 +6,8 @@ import { Check, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
-import { mockApi, when, type ExamDetail, type MockSkill } from '@/api/mockApi';
-import { apiError, fileUrl } from '@/api/superApi';
+import { mockApi, when, type ExamDetail, type MockSkill } from '@/services/mockApi';
+import { apiError, fileUrl } from '@/services/superApi';
 import { BandChip } from './bits';
 import { cn } from '@/lib/utils';
 

@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import TeacherForm, { TeacherFormData } from '../../TeachersForm';
-import { teachersApi } from '@/api/teachersApi';
+import { teachersApi } from '@/services/teachersApi';
 
 export default function EditTeacherPage() {
   const router = useRouter();

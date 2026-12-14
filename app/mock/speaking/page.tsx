@@ -12,8 +12,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { MockNav } from '@/components/mock/MockNav';
 import { BandChip, IconBtn } from '@/components/mock/bits';
 import { SpeakingScoreDialog } from '@/components/mock/Score';
-import { MONTHS, mockApi, tashkent, WEEKDAYS, when, type MockBooking, type MockSession, type People, type SpeakingSlot } from '@/api/mockApi';
-import { apiError } from '@/api/superApi';
+import { MONTHS, mockApi, tashkent, WEEKDAYS, when, type MockBooking, type MockSession, type People, type SpeakingSlot } from '@/services/mockApi';
+import { apiError } from '@/services/superApi';
 import { cn } from '@/lib/utils';
 
 /** YYYY-MM-DD of a date in Tashkent. */

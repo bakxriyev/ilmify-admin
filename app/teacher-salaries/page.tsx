@@ -5,9 +5,9 @@ import Layout from '@/components/Layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
-import { teacherCommissionsApi, type TeacherSalary, type TeacherCommission } from '@/api/teacherCommissionsApi';
-import { teachersApi, type Teacher } from '@/api/teachersApi';
-import { educationCentersApi } from '@/api/educationCentersApi';
+import { teacherCommissionsApi, type TeacherSalary, type TeacherCommission } from '@/services/teacherCommissionsApi';
+import { teachersApi, type Teacher } from '@/services/teachersApi';
+import { educationCentersApi } from '@/services/educationCentersApi';
 import { Search, ChevronDown, ChevronUp, ChevronRight, ChevronLeft, DollarSign, Eye, EyeOff } from 'lucide-react';
 import toast from 'react-hot-toast';
 

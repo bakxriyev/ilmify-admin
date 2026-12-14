@@ -8,7 +8,7 @@ import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import TeacherForm, { TeacherFormData } from '../TeachersForm';
-import { teachersApi } from '../../../api/teachersApi.ts';
+import { teachersApi } from '../../../services/teachersApi.ts';
 
 export default function NewTeacherPage() {
   const router = useRouter();

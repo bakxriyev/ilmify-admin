@@ -28,13 +28,13 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { cn } from '@/lib/utils';
-import { groupsApi, type Group } from '@/api/groupsApi';
-import { groupStudentsApi, type GroupStudent } from '@/api/groupStudentApi';
-import { attendanceApi, type MonthlyStats, type AttendanceCell } from '@/api/attendanceApi';
-import { paymentsApi, type GroupPaymentSummary } from '@/api/paymentsApi';
-import { lessonsApi } from '@/api/lessonsApi';
-import { studentsApi } from '@/api/studentApi';
-import { teachersApi, type Teacher } from '@/api/teachersApi';
+import { groupsApi, type Group } from '@/services/groupsApi';
+import { groupStudentsApi, type GroupStudent } from '@/services/groupStudentApi';
+import { attendanceApi, type MonthlyStats, type AttendanceCell } from '@/services/attendanceApi';
+import { paymentsApi, type GroupPaymentSummary } from '@/services/paymentsApi';
+import { lessonsApi } from '@/services/lessonsApi';
+import { studentsApi } from '@/services/studentApi';
+import { teachersApi, type Teacher } from '@/services/teachersApi';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';

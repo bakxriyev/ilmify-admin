@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import api from '@/lib/api';
 import { setSession } from '@/lib/session';
-import { apiError } from '@/api/superApi';
+import { apiError } from '@/services/superApi';
 
 export default function SuperAdminLoginPage() {
   const router = useRouter();

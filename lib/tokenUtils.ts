@@ -1,5 +1,5 @@
 import { getLastActivity, setLastActivity, isInactive } from './activityTracker';
-import { adminApi } from '@/api/adminApi';
+import { adminApi } from '@/services/adminApi';
 import { clearSession, getSession, isSuperPath, setSession } from './session';
 
 export function decodeToken(token: string): any | null {

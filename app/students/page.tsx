@@ -51,7 +51,7 @@ import { Progress } from '@/components/ui/progress';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { debounce } from 'lodash';
 import * as XLSX from 'xlsx';
-import { studentsApi, type Student, type GetAllStudentsParams } from '../../api/studentApi';
+import { studentsApi, type Student, type GetAllStudentsParams } from '../../services/studentApi';
 import toast from 'react-hot-toast';
 
 interface FilterParams {

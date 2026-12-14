@@ -20,7 +20,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import * as XLSX from 'xlsx';
-import { teachersApi, type TeacherPaymentDetail } from '@/api/teachersApi';
+import { teachersApi, type TeacherPaymentDetail } from '@/services/teachersApi';
 import toast from 'react-hot-toast';
 
 const monthNames = ['Yanvar','Fevral','Mart','Aprel','May','Iyun','Iyul','Avgust','Sentabr','Oktabr','Noyabr','Dekabr'];

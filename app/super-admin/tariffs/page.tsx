@@ -10,8 +10,8 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { tariffsApi, type CreateTariffRequest, type Tariff } from '@/api/tariffsApi';
-import { apiError, som } from '@/api/superApi';
+import { tariffsApi, type CreateTariffRequest, type Tariff } from '@/services/tariffsApi';
+import { apiError, som } from '@/services/superApi';
 import { PageHead, StatusPill } from '@/components/super/kit';
 import { cn } from '@/lib/utils';
 

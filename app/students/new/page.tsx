@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import StudentForm, { StudentFormData } from '@/components/StudentForm';
-import { studentsApi } from '../../../api/studentApi';
+import { studentsApi } from '../../../services/studentApi';
 
 export default function NewStudentPage() {
   const router = useRouter();

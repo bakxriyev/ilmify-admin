@@ -12,8 +12,8 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
-import { mockApi, type MockGroup, type MockPart, type MockSkill, type MockTest } from '@/api/mockApi';
-import { apiError, fileUrl } from '@/api/superApi';
+import { mockApi, type MockGroup, type MockPart, type MockSkill, type MockTest } from '@/services/mockApi';
+import { apiError, fileUrl } from '@/services/superApi';
 import { GroupEditor, typeMeta } from './GroupEditor';
 import { cn } from '@/lib/utils';
 

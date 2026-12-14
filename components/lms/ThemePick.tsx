@@ -1,6 +1,6 @@
 'use client';
 
-import { THEME_BG, type Theme } from '@/api/lmsApi';
+import { THEME_BG, type Theme } from '@/services/lmsApi';
 import { cn } from '@/lib/utils';
 
 const THEMES = Object.keys(THEME_BG) as Theme[];

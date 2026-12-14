@@ -82,7 +82,7 @@ import {
   type Level, 
   type CreateLevelRequest,
   type GetAllLevelsParams
-} from '@/api/levelsApi';
+} from '@/services/levelsApi';
 
 export default function LevelsPage() {
   const [levels, setLevels] = useState<Level[]>([]);

@@ -1,6 +1,6 @@
 'use client';
 
-import { STATUS_NAME, type MockSession } from '@/api/mockApi';
+import { STATUS_NAME, type MockSession } from '@/services/mockApi';
 import { cn } from '@/lib/utils';
 
 export function StatusPill({ s, always }: { s: Pick<MockSession, 'status' | 'is_active'>; always?: boolean }) {

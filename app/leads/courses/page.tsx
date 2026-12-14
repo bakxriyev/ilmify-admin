@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { coursesApi, type Course } from '@/api/coursesApi';
+import { coursesApi, type Course } from '@/services/coursesApi';
 import { GraduationCap, Plus, Trash2, BookOpen, Search } from 'lucide-react';
 import toast from 'react-hot-toast';
 

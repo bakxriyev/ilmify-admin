@@ -12,10 +12,10 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { groupsApi, type Group } from '@/api/groupsApi';
-import { groupStudentsApi, type GroupStudent } from '@/api/groupStudentApi';
-import { attendanceApi, type MonthlyStats, type AttendanceCell } from '@/api/attendanceApi';
-import { paymentsApi } from '@/api/paymentsApi';
+import { groupsApi, type Group } from '@/services/groupsApi';
+import { groupStudentsApi, type GroupStudent } from '@/services/groupStudentApi';
+import { attendanceApi, type MonthlyStats, type AttendanceCell } from '@/services/attendanceApi';
+import { paymentsApi } from '@/services/paymentsApi';
 import toast from 'react-hot-toast';
 
 /* -------------------------------------------------------------------------- */

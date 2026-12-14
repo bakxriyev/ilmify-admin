@@ -6,8 +6,8 @@ import { ChevronDown, MapPin, Phone, Search, Trash2, User } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { centerApplicationsApi, type CenterApplication } from '@/api/centerApplicationsApi';
-import { apiError } from '@/api/superApi';
+import { centerApplicationsApi, type CenterApplication } from '@/services/centerApplicationsApi';
+import { apiError } from '@/services/superApi';
 import { PageHead, StatusPill, type Tone } from '@/components/super/kit';
 import { cn } from '@/lib/utils';
 

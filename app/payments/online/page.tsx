@@ -18,7 +18,7 @@ import {
   type PaymentProof,
   type ProofStatus,
   type Provider,
-} from '@/api/onlinePaymentsApi';
+} from '@/services/onlinePaymentsApi';
 import { PROVIDERS, ProviderMark, som } from '@/components/payments/providers';
 import { cn } from '@/lib/utils';
 

@@ -7,7 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { smsApi } from '@/api/smsApi';
+import { smsApi } from '@/services/smsApi';
 import toast from 'react-hot-toast';
 
 interface Props {

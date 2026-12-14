@@ -8,8 +8,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { MockNav } from '@/components/mock/MockNav';
 import { BandChip } from '@/components/mock/bits';
 import { SpeakingScoreDialog, WritingScoreDialog } from '@/components/mock/Score';
-import { mockApi, when, type ReviewQueue } from '@/api/mockApi';
-import { apiError } from '@/api/superApi';
+import { mockApi, when, type ReviewQueue } from '@/services/mockApi';
+import { apiError } from '@/services/superApi';
 import { cn } from '@/lib/utils';
 
 export default function ReviewPage() {

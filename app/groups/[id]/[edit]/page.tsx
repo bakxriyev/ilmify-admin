@@ -17,10 +17,10 @@ import {
   UserCheck, Users, Wallet, Layers, School, GraduationCap, Calendar, Clock,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { groupsApi, type Group, type UpdateGroupRequest } from '@/api/groupsApi';
-import { lessonsApi, type Lesson, type CreateLessonRequest } from '@/api/lessonsApi';
-import { teachersApi, type Teacher } from '@/api/teachersApi';
-import { roomsApi, type Room } from '@/api/roomsApi';
+import { groupsApi, type Group, type UpdateGroupRequest } from '@/services/groupsApi';
+import { lessonsApi, type Lesson, type CreateLessonRequest } from '@/services/lessonsApi';
+import { teachersApi, type Teacher } from '@/services/teachersApi';
+import { roomsApi, type Room } from '@/services/roomsApi';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import toast from 'react-hot-toast';
 

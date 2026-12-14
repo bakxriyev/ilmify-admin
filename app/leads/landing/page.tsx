@@ -2,9 +2,9 @@
 
 import { Suspense, useState, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { leadsApi } from '@/api/leadsApi';
-import { leadSourcesApi } from '@/api/leadSourcesApi';
-import { coursesApi } from '@/api/coursesApi';
+import { leadsApi } from '@/services/leadsApi';
+import { leadSourcesApi } from '@/services/leadSourcesApi';
+import { coursesApi } from '@/services/coursesApi';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.ilmify-edu.uz';
 

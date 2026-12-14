@@ -12,8 +12,8 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { PageHead } from '@/components/super/kit';
-import { mockApi, type MockTestRow } from '@/api/mockApi';
-import { apiError } from '@/api/superApi';
+import { mockApi, type MockTestRow } from '@/services/mockApi';
+import { apiError } from '@/services/superApi';
 import { cn } from '@/lib/utils';
 
 /** The shared IELTS question bank every center can use or copy. */

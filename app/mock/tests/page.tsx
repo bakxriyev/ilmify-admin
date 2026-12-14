@@ -13,8 +13,8 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { MockNav } from '@/components/mock/MockNav';
-import { mockApi, type MockTestRow } from '@/api/mockApi';
-import { apiError } from '@/api/superApi';
+import { mockApi, type MockTestRow } from '@/services/mockApi';
+import { apiError } from '@/services/superApi';
 import { cn } from '@/lib/utils';
 
 export default function MockTestsPage() {

@@ -9,8 +9,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { educationCentersApi, type CenterStats } from '@/api/educationCentersApi';
-import { apiError, som } from '@/api/superApi';
+import { educationCentersApi, type CenterStats } from '@/services/educationCentersApi';
+import { apiError, som } from '@/services/superApi';
 import { PageHead, StatusPill, termStatus } from '@/components/super/kit';
 import { cn } from '@/lib/utils';
 

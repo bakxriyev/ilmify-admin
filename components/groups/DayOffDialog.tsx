@@ -7,8 +7,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { dayOffApi, todayIso, UZ_MONTHS } from '@/api/intakeApi';
-import { apiError } from '@/api/superApi';
+import { dayOffApi, todayIso, UZ_MONTHS } from '@/services/intakeApi';
+import { apiError } from '@/services/superApi';
 import { cn } from '@/lib/utils';
 
 const human = (s: string) => {

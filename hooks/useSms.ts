@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { smsApi } from '@/api/smsApi';
+import { smsApi } from '@/services/smsApi';
 import type { SmsLog, SmsTemplate, SmsStats, PaginatedResponse, SendResult, StudentBrief, TeacherBrief, GroupBrief } from '@/types/sms.types';
 
 export function useSmsLogs(filters?: { start_date?: string; end_date?: string; status?: string; page?: number; limit?: number }) {

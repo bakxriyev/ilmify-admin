@@ -40,8 +40,8 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
-import { groupsApi, type Group, type GetAllGroupsParams } from '@/api/groupsApi';
-import { teachersApi, type Teacher } from '@/api/teachersApi';
+import { groupsApi, type Group, type GetAllGroupsParams } from '@/services/groupsApi';
+import { teachersApi, type Teacher } from '@/services/teachersApi';
 import toast from 'react-hot-toast';
 import { GroupCreateSheet } from '@/components/groups/GroupCreateSheet';
 import { GroupCalendarSheet } from '@/components/groups/GroupCalendarSheet';

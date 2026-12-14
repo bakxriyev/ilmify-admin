@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils';
 import {
   dashboardApi, type DashboardStats, type ChartData, type TeacherStats,
   type StudentAttendance, type Activity,
-} from '@/api/dashboard';
+} from '@/services/dashboard';
 import { readAdmin } from '@/components/shell/useShellData';
 
 /* Chart palettes per theme: SVG attributes cannot read CSS variables reliably. */

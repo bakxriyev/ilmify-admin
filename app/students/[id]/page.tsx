@@ -27,10 +27,10 @@ import {
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
-import { studentsApi, type Student } from '@/api/studentApi';
-import { paymentsApi, type Payment } from '@/api/paymentsApi';
-import { attendanceApi, type GroupAttendanceRecord } from '@/api/attendanceApi';
-import { groupsApi, type Group } from '@/api/groupsApi';
+import { studentsApi, type Student } from '@/services/studentApi';
+import { paymentsApi, type Payment } from '@/services/paymentsApi';
+import { attendanceApi, type GroupAttendanceRecord } from '@/services/attendanceApi';
+import { groupsApi, type Group } from '@/services/groupsApi';
 import toast from 'react-hot-toast';
 
 export default function StudentDetailPage() {

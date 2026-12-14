@@ -16,7 +16,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
-import { studentsApi, type Student } from '../../../api/studentApi';
+import { studentsApi, type Student } from '../../../services/studentApi';
 import toast from 'react-hot-toast';
 
 interface SuspiciousGroup {

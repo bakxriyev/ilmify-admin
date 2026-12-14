@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
-import { paymentsApi, type Payment } from '@/api/paymentsApi';
+import { paymentsApi, type Payment } from '@/services/paymentsApi';
 import { ArrowLeft, Wallet, CheckCircle, XCircle, Clock, DollarSign } from 'lucide-react';
 
 export default function StudentPaymentsPage() {

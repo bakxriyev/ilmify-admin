@@ -12,9 +12,9 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { educationCentersApi, type EducationCenter } from '@/api/educationCentersApi';
-import { tariffsApi, type Tariff } from '@/api/tariffsApi';
-import { apiError, FEATURE_DEFAULTS, fileUrl, som, type CenterFeatures } from '@/api/superApi';
+import { educationCentersApi, type EducationCenter } from '@/services/educationCentersApi';
+import { tariffsApi, type Tariff } from '@/services/tariffsApi';
+import { apiError, FEATURE_DEFAULTS, fileUrl, som, type CenterFeatures } from '@/services/superApi';
 import { CenterLogo, FeatureSwitches, PageHead, StatusPill, termStatus } from '@/components/super/kit';
 import { cn } from '@/lib/utils';
 

@@ -7,9 +7,9 @@ import { AlertTriangle, BellRing, BookOpenCheck, CalendarCheck, Loader2, Refresh
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHead } from '@/components/super/kit';
-import { familyApi, UZ_MONTHS, type FamilyChat } from '@/api/intakeApi';
-import { telegramBotApi, getCenterIdOrThrow } from '@/api/telegramBotApi';
-import { apiError } from '@/api/superApi';
+import { familyApi, UZ_MONTHS, type FamilyChat } from '@/services/intakeApi';
+import { telegramBotApi, getCenterIdOrThrow } from '@/services/telegramBotApi';
+import { apiError } from '@/services/superApi';
 
 const SENDS = [
   { icon: CalendarCheck, title: 'Har kuni davomat', text: 'Ustoz davomatni saqlashi bilan: keldi / kelmadi va sababi. Bir nechta farzand bo‘lsa, hammasi bitta xabarda.' },

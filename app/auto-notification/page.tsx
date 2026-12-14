@@ -17,8 +17,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import toast from 'react-hot-toast';
 import Layout from '@/components/Layout';
-import { autoNotificationApi } from '../../api/autoNotificationApi';
-import { smsApi } from '@/api/smsApi';
+import { autoNotificationApi } from '../../services/autoNotificationApi';
+import { smsApi } from '@/services/smsApi';
 
 function getCenterId(): number | null {
   try {

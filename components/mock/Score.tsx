@@ -7,8 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { mockApi, when, type ExamDetail } from '@/api/mockApi';
-import { apiError, fileUrl } from '@/api/superApi';
+import { mockApi, when, type ExamDetail } from '@/services/mockApi';
+import { apiError, fileUrl } from '@/services/superApi';
 import { BandChip } from './bits';
 import { cn } from '@/lib/utils';
 

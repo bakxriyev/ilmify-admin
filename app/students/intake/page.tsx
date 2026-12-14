@@ -11,8 +11,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { PageHead } from '@/components/super/kit';
 import { GroupChooser, initials, useCenterGroups } from '@/components/groups/shared';
-import { dayText, intakeApi, todayIso, UZ_MONTHS, type Trial, type TrialList, type TrialStatus } from '@/api/intakeApi';
-import { apiError } from '@/api/superApi';
+import { dayText, intakeApi, todayIso, UZ_MONTHS, type Trial, type TrialList, type TrialStatus } from '@/services/intakeApi';
+import { apiError } from '@/services/superApi';
 import { cn } from '@/lib/utils';
 
 const TABS: { key: TrialStatus; label: string }[] = [

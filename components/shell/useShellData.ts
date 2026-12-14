@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { educationCentersApi } from '@/api/educationCentersApi';
+import { educationCentersApi } from '@/services/educationCentersApi';
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'https://api.ilmify-edu.uz';
 

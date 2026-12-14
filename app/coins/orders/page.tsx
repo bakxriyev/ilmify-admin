@@ -8,8 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { coinsApi, type CoinOrder } from '@/api/lmsApi';
-import { apiError, fileUrl, type MarketProduct } from '@/api/superApi';
+import { coinsApi, type CoinOrder } from '@/services/lmsApi';
+import { apiError, fileUrl, type MarketProduct } from '@/services/superApi';
 import { PageHead, StatusPill } from '@/components/super/kit';
 import { cn } from '@/lib/utils';
 

@@ -1,7 +1,7 @@
 import {
   AlignLeft, ArrowDownUp, CheckSquare, CircleDot, Highlighter, MapPinned, Mic, Move, PenLine, Spline, ToggleLeft, type LucideIcon,
 } from 'lucide-react';
-import type { TaskContent, TaskType } from '@/api/lmsApi';
+import type { TaskContent, TaskType } from '@/services/lmsApi';
 
 export interface TypeMeta {
   type: TaskType;

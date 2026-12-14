@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
-import type { CenterFeatures } from '@/api/superApi';
+import type { CenterFeatures } from '@/services/superApi';
 
 let cached: { at: number; v: CenterFeatures } | null = null;
 let inflight: Promise<CenterFeatures | null> | null = null;

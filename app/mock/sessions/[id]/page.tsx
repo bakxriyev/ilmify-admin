@@ -17,8 +17,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { SessionDialog } from '@/components/mock/SessionDialog';
 import { BandChip, centerId, IconBtn, StatusPill, WEB_URL } from '@/components/mock/bits';
 import { ExamDetailDialog } from '@/components/mock/ExamDetail';
-import { mockApi, when, type MockBooking, type People, type SessionDetail } from '@/api/mockApi';
-import { apiError, som } from '@/api/superApi';
+import { mockApi, when, type MockBooking, type People, type SessionDetail } from '@/services/mockApi';
+import { apiError, som } from '@/services/superApi';
 import { cn } from '@/lib/utils';
 
 const SECTION: Record<string, string> = { countdown: 'Boshlanishiga', listening: 'Listening', reading: 'Reading', writing: 'Writing', finished: 'Tugadi' };

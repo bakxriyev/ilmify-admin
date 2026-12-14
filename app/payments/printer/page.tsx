@@ -12,7 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
-import { printerAgentApi, type PrinterAgent, type PrinterJob, type AgentStatusResponse } from '@/api/printerAgentApi';
+import { printerAgentApi, type PrinterAgent, type PrinterJob, type AgentStatusResponse } from '@/services/printerAgentApi';
 import {
   PrinterIcon, Download, RefreshCw, Wifi, WifiOff, Monitor,
   Cpu, HardDrive, Globe, Monitor as MonitorIcon, Clock,

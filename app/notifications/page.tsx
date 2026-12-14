@@ -23,10 +23,10 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
-import { notificationApi, type SendNotificationData, type TemplateData } from '@/api/notificationApi';
-import { studentsApi } from '@/api/studentApi';
-import { teachersApi } from '@/api/teachersApi';
-import { groupsApi } from '@/api/groupsApi';
+import { notificationApi, type SendNotificationData, type TemplateData } from '@/services/notificationApi';
+import { studentsApi } from '@/services/studentApi';
+import { teachersApi } from '@/services/teachersApi';
+import { groupsApi } from '@/services/groupsApi';
 import toast from 'react-hot-toast';
 
 const PLACEHOLDER_HELP = [

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { newsApi, News, GetAllNewsParams } from '@/api/newsApi';
+import { newsApi, News, GetAllNewsParams } from '@/services/newsApi';
 import { Pencil, Trash2, Plus, X, Loader2, Eye } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Image from 'next/image';

@@ -14,8 +14,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { mockApi, type MockContent, type MockGroup, type MockSkill, type MockType } from '@/api/mockApi';
-import { apiError, fileUrl } from '@/api/superApi';
+import { mockApi, type MockContent, type MockGroup, type MockSkill, type MockType } from '@/services/mockApi';
+import { apiError, fileUrl } from '@/services/superApi';
 import { cn } from '@/lib/utils';
 
 type C = MockContent;

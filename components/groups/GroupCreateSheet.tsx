@@ -8,10 +8,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import api from '@/lib/api';
-import { apiError } from '@/api/superApi';
-import { teachersApi, type Teacher } from '@/api/teachersApi';
-import { roomsApi, type Room } from '@/api/roomsApi';
-import { todayIso, UZ_MONTHS } from '@/api/intakeApi';
+import { apiError } from '@/services/superApi';
+import { teachersApi, type Teacher } from '@/services/teachersApi';
+import { roomsApi, type Room } from '@/services/roomsApi';
+import { todayIso, UZ_MONTHS } from '@/services/intakeApi';
 import { cn } from '@/lib/utils';
 
 type Parity = 'odd' | 'even' | 'everyday';

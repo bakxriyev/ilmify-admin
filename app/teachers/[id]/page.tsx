@@ -21,8 +21,8 @@ import { Label } from '@/components/ui/label';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
-import { teachersApi, type Teacher } from '@/api/teachersApi';
-import { groupStudentsApi } from '@/api/groupStudentApi';
+import { teachersApi, type Teacher } from '@/services/teachersApi';
+import { groupStudentsApi } from '@/services/groupStudentApi';
 import toast from 'react-hot-toast';
 
 export default function TeacherDetailPage() {

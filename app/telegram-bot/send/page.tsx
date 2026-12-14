@@ -10,9 +10,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import toast from 'react-hot-toast';
-import { telegramBotApi, getCenterIdOrThrow } from '@/api/telegramBotApi';
-import { groupsApi } from '@/api/groupsApi';
-import { studentsApi } from '@/api/studentApi';
+import { telegramBotApi, getCenterIdOrThrow } from '@/services/telegramBotApi';
+import { groupsApi } from '@/services/groupsApi';
+import { studentsApi } from '@/services/studentApi';
 
 export default function SendMessagePage() {
   const [centerId, setCenterId] = useState<number | null>(null);

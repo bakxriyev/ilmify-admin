@@ -19,7 +19,7 @@ import {
   AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle,
   AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction,
 } from '@/components/ui/alert-dialog';
-import { teacherAttendanceApi, type CenterLocation } from '@/api/teacherAttendanceApi';
+import { teacherAttendanceApi, type CenterLocation } from '@/services/teacherAttendanceApi';
 import toast from 'react-hot-toast';
 
 const LocationPickerMap = dynamic(

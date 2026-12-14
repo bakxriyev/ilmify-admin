@@ -21,8 +21,8 @@ import {
 import {
   Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem,
 } from '@/components/ui/command';
-import { teacherAttendanceApi, type TeacherAttendanceRecord } from '@/api/teacherAttendanceApi';
-import { teachersApi, type Teacher } from '@/api/teachersApi';
+import { teacherAttendanceApi, type TeacherAttendanceRecord } from '@/services/teacherAttendanceApi';
+import { teachersApi, type Teacher } from '@/services/teachersApi';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 
