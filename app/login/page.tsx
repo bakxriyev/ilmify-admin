@@ -297,12 +297,10 @@ export default function LoginPage() {
       <main className="login-main">
 
         {/* Brand */}
-        <div className={`brand-header ${mounted ? 'brand-in' : ''}`}>
+        <div className={`brand-header ${mounted ? 'brand-in' : ''}`}>q
           <div className="">
             <IlmifyLogo size={200} />
           </div>
-
-          
 
         
         </div>

@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import Layout from '@/components/Layout';
+import { PageLoader } from '@/components/kit';
 import {
   MapPin, Save, Navigation, Loader2, CheckCircle, Building2,
   Edit3, X, AlertTriangle,
@@ -125,9 +126,7 @@ export default function CenterLocationPage() {
   if (loading) {
     return (
       <Layout>
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-        </div>
+        <PageLoader />
       </Layout>
     );
   }

@@ -48,7 +48,7 @@ export interface MockTest {
 export type SessionStatus = 'scheduled' | 'live' | 'finished' | 'cancelled';
 export interface MockSession {
   id: number;
-  test_id: number;
+  test_id: number | null;
   test_title: string | null;
   title: string;
   starts_at: string;
@@ -84,6 +84,8 @@ export interface MockBooking {
   status: 'booked' | 'cancelled';
   paid: boolean;
   seat: number | null;
+  test_id: number | null;
+  test_title: string | null;
   waiting: boolean;
   admitted: boolean;
   saved_at: string | null;

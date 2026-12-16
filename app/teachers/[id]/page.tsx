@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
 import Layout from '@/components/Layout';
+import { PageLoader } from '@/components/kit';
 import {
   ArrowLeft, User, Mail, Phone, Calendar, GraduationCap, BookOpen,
   Users, Edit, Trash2, AlertCircle, CheckCircle, Loader2, Building,
@@ -103,7 +104,7 @@ export default function TeacherDetailPage() {
   };
 
   if (loading) return (
-    <Layout><div className="flex items-center justify-center min-h-[60vh]"><Loader2 className="h-8 w-8 animate-spin text-blue-600" /></div></Layout>
+    <Layout><PageLoader /></Layout>
   );
 
   if (!teacher) return (

@@ -48,11 +48,16 @@ import {
 } from '@/components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Progress } from '@/components/ui/progress';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Switch } from '@/components/ui/switch';
+import {
+  PageShell, PageHeader, Stats, Panel, PanelBar, SearchField, Segmented, IconButton,
+  Chip, Status, Avatar, Person, Meta, EmptyState, TableSkeleton, PageLoader, Pager,
+} from '@/components/kit';
 import { debounce } from 'lodash';
 import * as XLSX from 'xlsx';
 import { studentsApi, type Student, type GetAllStudentsParams } from '../../services/studentApi';
 import toast from 'react-hot-toast';
+import { useBranch } from '@/lib/branch';
 
 interface FilterParams {
   page: number;
@@ -72,6 +77,7 @@ interface FilterParams {
 
 export default function StudentsPage() {
   const router = useRouter();
+  const br = useBranch();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -515,847 +521,398 @@ export default function StudentsPage() {
     router.push(`/students/${studentId}`);
   };
 
+  const ageActive = ageFilter.min != null || ageFilter.max != null;
+  const tagBranch = (id?: number | string | null) => (br.isAll && br.multi ? br.nameOf(id) : null);
+  const extraFilters = (ageActive ? 1 : 0) + (phoneFilterEmpty ? 1 : 0);
+  const photoUrl = (s: Student) =>
+    s.photo ? `${process.env.NEXT_PUBLIC_BACKEND_URL}/uploads/students/${s.photo}` : null;
+  const activeGroups = (s: Student) =>
+    ((s as any).group_students || []).filter((gs: any) => !gs.left_date);
+  const from = totalStudents === 0 ? 0 : (filters.page - 1) * filters.limit + 1;
+  const to = Math.min(filters.page * filters.limit, totalStudents);
+
+  const rowMenu = (student: Student) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" aria-label="Amallar" className="dropdown-trigger kit-icon-btn grid size-8 place-items-center rounded-[10px] text-[var(--muted-foreground)] [&_svg]:size-4">
+          <MoreVertical />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-[180px]">
+        <DropdownMenuItem onClick={() => router.push(`/students/${student.id}`)}>
+          <Eye className="mr-2 h-4 w-4" /> Koʻrish
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => router.push(`/students/${student.id}/edit`)}>
+          <Edit className="mr-2 h-4 w-4" /> Tahrirlash
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => handleToggleActive(student, !student.isActive)}>
+          <Power className="mr-2 h-4 w-4" /> {student.isActive ? 'Nofaollashtirish' : 'Faollashtirish'}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => {
+            setStudentToDelete(student);
+            setShowDeleteModal(true);
+          }}
+          className="text-[var(--bad)] focus:text-[var(--bad)]"
+        >
+          <Trash2 className="mr-2 h-4 w-4" /> Oʻchirish
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  const groupChips = (student: Student, max = 2) => {
+    const gs = activeGroups(student);
+    if (gs.length === 0) return <Chip tone="neutral">Guruhsiz</Chip>;
+    return (
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
+        {gs.slice(0, max).map((g: any) => (
+          <Chip key={g.id} tone="accent" title={g.group?.name}>
+            {g.group?.name || "Noma'lum"}
+          </Chip>
+        ))}
+        {gs.length > max && <Chip tone="neutral">+{gs.length - max}</Chip>}
+      </div>
+    );
+  };
+
   if (loading && students.length === 0) {
     return (
       <Layout>
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-        </div>
+        <PageLoader />
       </Layout>
     );
   }
 
   return (
     <Layout>
-      <div className="w-full min-h-[calc(100vh-80px)] bg-gradient-to-br from-gray-50 to-white dark:from-gray-950 dark:to-gray-900">
-        <div className="w-full h-full p-4 md:p-6 lg:p-8">
-          <div className="space-y-4 w-full">
-            {/* Simple Header */}
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-              <div>
-                <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-                  <Users className="h-5 w-5 text-blue-600" />
-                  Studentlar
-                  <Badge className="bg-blue-100 text-blue-700 text-xs ml-1">{stats.total} ta</Badge>
-                </h1>
-              </div>
-              <div className="flex gap-2">
+      <div className="w-full">
+        <PageShell>
+          <PageHeader
+            title="Studentlar"
+            count={stats.total}
+            actions={
+              <>
                 <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept=".xlsx,.xls" className="hidden" />
-                <Button variant="outline" size="sm" onClick={() => openBulkConfirm('activate')} disabled={bulkActionLoading} className="text-xs" title="Barchasini faollashtirish">
-                  <CheckCircle className="h-3.5 w-3.5 mr-1 text-green-600" /> Barchasini Faol
+                <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
+                  <Upload /> Excel import
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => openBulkConfirm('deactivate')} disabled={bulkActionLoading} className="text-xs" title="Barchasini nofaollashtirish">
-                  <XCircle className="h-3.5 w-3.5 mr-1 text-red-500" /> Barchasini Nofaol
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} className="text-xs">
-                  <Upload className="h-3.5 w-3.5 mr-1" /> Excel Import
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => { setBulkPasswordDialogOpen(true); setBulkPasswordValue(''); }} className="text-xs" title="Barcha studentlar parolini o'zgartirish">
-                  <KeyRound className="h-3.5 w-3.5 mr-1 text-purple-600" /> Ommaviy parol
-                </Button>
-                <Button size="sm" onClick={() => router.push('/students/new')} className="text-xs">
-                  <UserPlus className="h-3.5 w-3.5 mr-1" /> Yangi Student
-                </Button>
-              </div>
-            </div>
-
-            {/* Compact Stats */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="bg-green-50 rounded-lg p-3 flex items-center gap-2">
-                <div className="p-1.5 bg-green-100 rounded"><Activity className="h-4 w-4 text-green-600" /></div>
-                <div><p className="text-xs text-gray-500">Faol</p><p className="text-sm font-bold text-gray-900">{stats.active}</p></div>
-              </div>
-              <div className="bg-red-50 rounded-lg p-3 flex items-center gap-2">
-                <div className="p-1.5 bg-red-100 rounded"><Power className="h-4 w-4 text-red-600" /></div>
-                <div><p className="text-xs text-gray-500">Nofaol</p><p className="text-sm font-bold text-gray-900">{stats.inactive}</p></div>
-              </div>
-              <div className="bg-blue-50 rounded-lg p-3 flex items-center gap-2">
-                <div className="p-1.5 bg-blue-100 rounded"><Building className="h-4 w-4 text-blue-600" /></div>
-                <div><p className="text-xs text-gray-500">Guruhda</p><p className="text-sm font-bold text-gray-900">{stats.withGroup}</p></div>
-              </div>
-              <div className="bg-purple-50 rounded-lg p-3 flex items-center gap-2">
-                <div className="p-1.5 bg-purple-100 rounded"><Calendar className="h-4 w-4 text-purple-600" /></div>
-                <div><p className="text-xs text-gray-500">O'rt. yosh</p><p className="text-sm font-bold text-gray-900">{stats.averageAge}</p></div>
-              </div>
-            </div>
-
-            {/* Filters Section */}
-            <Card className="border border-gray-200 shadow-sm">
-              <CardHeader className="pb-2 pt-3 px-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Filter className="h-4 w-4 text-blue-600" />
-                    <CardTitle className="text-sm font-medium text-gray-700">Filterlar</CardTitle>
-                    <CardDescription className="text-gray-500">
-                      Studentlarni ism, familiya, email yoki telefon boʻyicha qidirish
-                    </CardDescription>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setShowFilters(!showFilters)}
-                      className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
-                    >
-                      {showFilters ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" aria-label="Ommaviy amallar" disabled={bulkActionLoading}>
+                      {bulkActionLoading ? <Loader2 className="animate-spin" /> : <MoreVertical />}
+                      <span className="hidden sm:inline">Ommaviy</span>
                     </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={clearAllFilters}
-                      className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="min-w-[220px]">
+                    <DropdownMenuItem onClick={() => openBulkConfirm('activate')}>
+                      <CheckCircle className="mr-2 h-4 w-4 text-[var(--ok)]" /> Barchasini faollashtirish
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => openBulkConfirm('deactivate')}>
+                      <XCircle className="mr-2 h-4 w-4 text-[var(--bad)]" /> Barchasini nofaollashtirish
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setBulkPasswordDialogOpen(true);
+                        setBulkPasswordValue('');
+                      }}
                     >
-                      <X className="h-4 w-4 mr-1" />
-                      Tozalash
+                      <KeyRound className="mr-2 h-4 w-4" /> Ommaviy parol
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <Button size="sm" onClick={() => router.push('/students/new')}>
+                  <UserPlus /> Yangi student
+                </Button>
+              </>
+            }
+          />
+
+          <Stats
+            items={[
+              { label: 'Faol', value: stats.active, icon: Activity, tone: 'ok' },
+              { label: 'Nofaol', value: stats.inactive, icon: Power, tone: 'bad' },
+              { label: 'Guruhda', value: stats.withGroup, icon: Building, tone: 'accent', hint: stats.withoutGroup ? `${stats.withoutGroup} guruhsiz` : undefined },
+              { label: "O'rtacha yosh", value: stats.averageAge || '—', icon: Calendar, tone: 'violet', hint: 'shu sahifada' },
+            ]}
+          />
+
+          <Panel>
+            <PanelBar>
+              <Segmented
+                id="students-tab"
+                value={activeTab as 'all' | 'with-group' | 'without-group'}
+                onChange={(v) => {
+                  setActiveTab(v);
+                  handlePageChange(1);
+                }}
+                options={[
+                  { value: 'all', label: 'Hammasi', count: stats.total },
+                  { value: 'with-group', label: 'Guruhda', count: stats.withGroup },
+                  { value: 'without-group', label: 'Guruhsiz', count: stats.withoutGroup },
+                ]}
+              />
+              <SearchField
+                ref={searchInputRef}
+                value={searchTerm}
+                onChange={setSearchTerm}
+                placeholder="Ism, familiya, email yoki telefon"
+                className="order-last w-full md:order-none md:w-auto md:min-w-[200px] md:max-w-[320px] md:flex-1"
+              />
+              <div className="ml-auto flex items-center gap-1.5">
+                <Button
+                  variant={showFilters || extraFilters ? 'secondary' : 'ghost'}
+                  size="sm"
+                  onClick={() => setShowFilters(!showFilters)}
+                  aria-expanded={showFilters}
+                >
+                  <Filter /> Filtr
+                  {extraFilters > 0 && (
+                    <span className="tabular grid size-[18px] place-items-center rounded-full bg-[var(--accent)] text-[11px] font-semibold text-white">
+                      {extraFilters}
+                    </span>
+                  )}
+                </Button>
+                <Select value={filters.sort_by} onValueChange={handleSortChange}>
+                  <SelectTrigger className="h-9 w-[132px] text-[13px]" aria-label="Saralash">
+                    <SelectValue placeholder="Saralash" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="id">Yangi (ID)</SelectItem>
+                    <SelectItem value="first_name">Ism</SelectItem>
+                    <SelectItem value="last_name">Familiya</SelectItem>
+                    <SelectItem value="age">Yosh</SelectItem>
+                    <SelectItem value="group_id">Guruh</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Segmented
+                  id="students-view"
+                  size="sm"
+                  value={viewMode}
+                  onChange={setViewMode}
+                  className="hidden sm:flex"
+                  options={[
+                    { value: 'list', label: <List className="size-4" aria-label="Ro'yxat" /> },
+                    { value: 'grid', label: <Grid className="size-4" aria-label="Kartalar" /> },
+                  ]}
+                />
+                <IconButton label="Yangilash" onClick={() => fetchStudents()} disabled={tableLoading}>
+                  <RefreshCw className={tableLoading ? 'animate-spin' : ''} />
+                </IconButton>
+              </div>
+            </PanelBar>
+
+            {showFilters && (
+              <div className="lg-materialize flex flex-wrap items-end gap-x-6 gap-y-3 border-b border-[var(--border)] bg-[color-mix(in_oklab,var(--muted)_40%,transparent)] px-4 py-3.5 md:px-5">
+                <div>
+                  <Label className="mb-1.5 block text-[12px] font-medium text-[var(--muted-foreground)]">Yosh oraligʻi</Label>
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      type="number"
+                      placeholder="dan"
+                      value={ageFilter.min ?? ''}
+                      onChange={(e) => setAgeFilter((p) => ({ ...p, min: e.target.value ? parseInt(e.target.value) : undefined }))}
+                      className="tabular h-9 w-20"
+                      min="1"
+                      max="100"
+                    />
+                    <span className="text-[var(--faint)]">–</span>
+                    <Input
+                      type="number"
+                      placeholder="gacha"
+                      value={ageFilter.max ?? ''}
+                      onChange={(e) => setAgeFilter((p) => ({ ...p, max: e.target.value ? parseInt(e.target.value) : undefined }))}
+                      className="tabular h-9 w-20"
+                      min="1"
+                      max="100"
+                    />
+                    <Button size="sm" onClick={applyAgeFilter}>
+                      Qoʻllash
                     </Button>
+                    {ageActive && (
+                      <IconButton label="Yosh filtrini tozalash" onClick={clearAgeFilter}>
+                        <X />
+                      </IconButton>
+                    )}
                   </div>
                 </div>
-              </CardHeader>
-              
-              {showFilters && (
-                <CardContent className="bg-white/50 dark:bg-gray-900/50 backdrop-blur-sm">
-                  <div className="space-y-4">
-                    {/* Tabs */}
-                    <Tabs value={activeTab} onValueChange={setActiveTab}>
-                      <TabsList className="bg-gray-100 dark:bg-gray-800 p-1">
-                        <TabsTrigger value="all" className="data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700 transition-all duration-300">
-                          Hammasi
-                        </TabsTrigger>
-                        <TabsTrigger value="with-group" className="data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700 transition-all duration-300">
-                          Guruhda
-                        </TabsTrigger>
-                        <TabsTrigger value="without-group" className="data-[state=active]:bg-white dark:data-[state=active]:bg-gray-700 transition-all duration-300">
-                          Guruhsiz
-                        </TabsTrigger>
-                      </TabsList>
-                    </Tabs>
+                <label className="flex h-9 cursor-pointer select-none items-center gap-2.5 text-[13.5px] text-[var(--foreground)]">
+                  <Switch checked={phoneFilterEmpty} onCheckedChange={(v) => setPhoneFilterEmpty(v)} />
+                  Telefon raqami yoʻq
+                </label>
+                <Button variant="ghost" size="sm" onClick={clearAllFilters} className="ml-auto text-[var(--muted-foreground)]">
+                  <X /> Hammasini tozalash
+                </Button>
+              </div>
+            )}
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                      {/* Search - MUHIM: ref va value to'g'ri bog'langan */}
-                      <div className="col-span-2">
-                        <Label htmlFor="search" className="text-gray-700 dark:text-gray-300">Qidirish</Label>
-                        <div className="relative mt-1">
-                          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
-                          <Input
-                            id="search"
-                            ref={searchInputRef}
-                            placeholder="Ism, familiya, email yoki telefon..."
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            className="pl-10 border-gray-300 dark:border-gray-700 focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-800 dark:text-white transition-all duration-300 w-full"
-                          />
-                        </div>
-                      </div>
-
-                      {/* Age filter */}
-                      <div>
-                        <Label className="text-gray-700 dark:text-gray-300">Yosh oraligʻi</Label>
-                        <div className="flex gap-2 mt-1">
-                          <Input
-                            type="number"
-                            placeholder="Min"
-                            value={ageFilter.min || ''}
-                            onChange={(e) =>
-                              setAgeFilter((prev) => ({
-                                ...prev,
-                                min: e.target.value ? parseInt(e.target.value) : undefined,
-                              }))
-                            }
-                            className="w-20 border-gray-300 dark:border-gray-700 focus:ring-blue-500 dark:bg-gray-800 dark:text-white transition-all duration-300"
-                            min="1"
-                            max="100"
-                          />
-                          <Input
-                            type="number"
-                            placeholder="Max"
-                            value={ageFilter.max || ''}
-                            onChange={(e) =>
-                              setAgeFilter((prev) => ({
-                                ...prev,
-                                max: e.target.value ? parseInt(e.target.value) : undefined,
-                              }))
-                            }
-                            className="w-20 border-gray-300 dark:border-gray-700 focus:ring-blue-500 dark:bg-gray-800 dark:text-white transition-all duration-300"
-                            min="1"
-                            max="100"
-                          />
-                          <Button 
-                            size="sm" 
-                            onClick={applyAgeFilter} 
-                            className="bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white transition-all duration-300 hover:scale-105"
-                          >
-                            <Filter className="h-4 w-4" />
-                          </Button>
-                          <Button 
-                            size="sm" 
-                            variant="outline" 
-                            onClick={clearAgeFilter} 
-                            className="border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-400 transition-all duration-300 hover:scale-105"
-                          >
-                            <X className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-
-                      {/* Phone filter */}
-                      <div className="flex items-center gap-3">
-                        <Label className="text-gray-700 dark:text-gray-300 cursor-pointer flex items-center gap-2" onClick={() => { setPhoneFilterEmpty(!phoneFilterEmpty); }}>
-                          <div className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-all ${phoneFilterEmpty ? 'bg-blue-500 border-blue-500' : 'border-gray-300 dark:border-gray-600'}`}>
-                            {phoneFilterEmpty && <CheckCircle className="h-4 w-4 text-white" />}
-                          </div>
-                          Telefon raqami yoʻq
-                        </Label>
-                      </div>
-
-                      {/* Items per page */}
-                      <div>
-                        <Label htmlFor="limit" className="text-gray-700 dark:text-gray-300">Sahifada</Label>
-                        <Select
-                          value={filters.limit.toString()}
-                          onValueChange={(value) => handleLimitChange(parseInt(value))}
-                        >
-                          <SelectTrigger className="mt-1 border-gray-300 dark:border-gray-700 focus:ring-blue-500 dark:bg-gray-800 dark:text-white transition-all duration-300 w-full">
-                            <SelectValue placeholder="Saralash" />
-                          </SelectTrigger>
-                          <SelectContent className="bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 shadow-xl">
-                            <SelectItem value="5">5</SelectItem>
-                            <SelectItem value="10">10</SelectItem>
-                            <SelectItem value="20">20</SelectItem>
-                            <SelectItem value="50">50</SelectItem>
-                            <SelectItem value="100">100</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
-                  </div>
-                </CardContent>
-              )}
-            </Card>
-
-            {/* Students Table Card */}
-            <Card className="border-0 shadow-xl bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl overflow-hidden w-full">
-              <CardHeader className="pb-3 border-b border-gray-200/50 dark:border-gray-800/50 bg-gradient-to-r from-gray-50 to-white dark:from-gray-900 dark:to-gray-800">
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 bg-gradient-to-br from-emerald-500 to-teal-600 rounded-lg shadow-lg">
-                      <Users className="h-5 w-5 text-white" />
-                    </div>
-                    <div>
-                      <CardTitle className="text-xl text-gray-800 dark:text-white">
-                        Studentlar roʻyxati
-                      </CardTitle>
-                      <CardDescription className="text-gray-500 dark:text-gray-400">
-                        {students.length} / {totalStudents} ta student koʻrsatilmoqda (Sahifa {filters.page} / {totalPages})
-                      </CardDescription>
-                    </div>
-                  </div>
-                  
-                  <div className="flex items-center gap-2">
-                    {/* View mode toggle */}
-                    <div className="flex items-center gap-1 bg-gray-100 dark:bg-gray-800 rounded-lg p-1">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setViewMode('list')}
-                        className={`h-8 w-8 p-0 transition-all duration-300 ${viewMode === 'list' ? 'bg-white dark:bg-gray-700 shadow-sm' : ''}`}
-                      >
-                        <List className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setViewMode('grid')}
-                        className={`h-8 w-8 p-0 transition-all duration-300 ${viewMode === 'grid' ? 'bg-white dark:bg-gray-700 shadow-sm' : ''}`}
-                      >
-                        <Grid className="h-4 w-4" />
-                      </Button>
-                    </div>
-
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={fetchStudents}
-                      disabled={tableLoading}
-                      className="border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-400 transition-all duration-300 hover:scale-105"
-                    >
-                      <RefreshCw className={`h-4 w-4 mr-1 ${tableLoading ? 'animate-spin' : ''}`} />
-                      Yangilash
-                    </Button>
-                    
-                    <Select value={filters.sort_by} onValueChange={handleSortChange}>
-                      <SelectTrigger className="w-40 border-gray-300 dark:border-gray-700 focus:ring-blue-500 dark:bg-gray-800 dark:text-white transition-all duration-300">
-                        <SelectValue placeholder="Saralash" />
-                      </SelectTrigger>
-                      <SelectContent className="bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 shadow-xl">
-                        <SelectItem value="id">Yangi (ID)</SelectItem>
-                        <SelectItem value="first_name">Ism</SelectItem>
-                        <SelectItem value="last_name">Familiya</SelectItem>
-                        <SelectItem value="age">Yosh</SelectItem>
-                        <SelectItem value="group_id">Guruh</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              </CardHeader>
-              
-              <CardContent className="p-0 bg-white/50 dark:bg-gray-900/50 backdrop-blur-sm">
-                {tableLoading ? (
-                  <div className="flex flex-col items-center justify-center py-24">
-                    <div className="relative">
-                      <div className="w-16 h-16 rounded-full border-4 border-blue-200 border-t-blue-600 animate-spin"></div>
-                      <div className="absolute inset-4 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full animate-pulse"></div>
-                    </div>
-                    <p className="mt-4 text-gray-600 dark:text-gray-400 text-lg">Studentlar yuklanmoqda...</p>
-                  </div>
-                ) : students.length === 0 ? (
-                  <div className="text-center py-24 px-4">
-                    <div className="inline-block p-6 bg-gradient-to-br from-blue-100 to-indigo-100 dark:from-blue-900/30 dark:to-indigo-900/30 rounded-full mb-6">
-                      <Users className="h-16 w-16 text-blue-600 dark:text-blue-400" />
-                    </div>
-                    <h3 className="text-2xl font-bold text-gray-800 dark:text-white mb-3">Studentlar topilmadi</h3>
-                    <p className="text-gray-500 dark:text-gray-400 text-lg mb-8 max-w-md mx-auto">
-                      {searchTerm ? `"${searchTerm}" bo'yicha hech narsa topilmadi` : 'Yangi student qoʻshish bilan boshlang'}
-                    </p>
-                    <div className="flex gap-4 justify-center">
-                      <Button
-                        onClick={clearAllFilters}
-                        variant="outline"
-                        className="border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all duration-300"
-                      >
-                        Filterlarni tozalash
-                      </Button>
-                      <Button
-                        onClick={() => router.push('/students/new')}
-                        className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white transition-all duration-300 hover:scale-105"
-                      >
-                        <UserPlus className="h-5 w-5 mr-2" />
-                        Yangi Student
-                      </Button>
-                    </div>
-                  </div>
-                ) : viewMode === 'list' ? (
+            {tableLoading && students.length === 0 ? (
+              <TableSkeleton rows={8} cols={6} />
+            ) : students.length === 0 ? (
+              <EmptyState
+                icon={Users}
+                title="Studentlar topilmadi"
+                text={searchTerm ? `“${searchTerm}” boʻyicha hech kim topilmadi.` : 'Birinchi studentni qoʻshing yoki Excel orqali import qiling.'}
+              >
+                {(searchTerm || extraFilters > 0 || activeTab !== 'all') && (
+                  <Button variant="outline" size="sm" onClick={clearAllFilters}>
+                    Filtrlarni tozalash
+                  </Button>
+                )}
+                <Button size="sm" onClick={() => router.push('/students/new')}>
+                  <UserPlus /> Yangi student
+                </Button>
+              </EmptyState>
+            ) : (
+              <div className={tableLoading ? 'pointer-events-none opacity-60 transition-opacity' : 'transition-opacity'}>
+                {viewMode === 'list' ? (
                   <>
-                    {/* Desktop Table */}
-                    <div className="hidden xl:block overflow-x-auto">
-                      <Table>
-                        <TableHeader className="bg-gray-50 dark:bg-gray-800/50">
-                          <TableRow>
-                            <TableHead className="w-16 text-gray-700 dark:text-gray-300">#</TableHead>
-                            <TableHead className="text-gray-700 dark:text-gray-300">Student</TableHead>
-                            <TableHead className="text-gray-700 dark:text-gray-300">Aloqa</TableHead>
-                            <TableHead className="text-gray-700 dark:text-gray-300">Parol</TableHead>
-                            <TableHead className="text-gray-700 dark:text-gray-300">Yosh</TableHead>
-                            <TableHead className="text-gray-700 dark:text-gray-300">Guruh</TableHead>
-                            <TableHead className="text-gray-700 dark:text-gray-300">Holat</TableHead>
-                            <TableHead className="text-gray-700 dark:text-gray-300 text-right">Amallar</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
+                    <div className="hidden overflow-x-auto lg:block">
+                      <table className="kit-table">
+                        <thead>
+                          <tr>
+                            <th className="kit-idx">#</th>
+                            <th>Student</th>
+                            <th>Aloqa</th>
+                            <th>Parol</th>
+                            <th>Yosh</th>
+                            <th>Guruh</th>
+                            <th>Holat</th>
+                            <th className="w-[84px]" aria-label="Amallar" />
+                          </tr>
+                        </thead>
+                        <tbody>
                           {students.map((student, index) => (
-                            <TableRow
-                              key={student.id}
-                              className="hover:bg-gradient-to-r hover:from-blue-50 hover:to-indigo-50 dark:hover:from-blue-900/20 dark:hover:to-indigo-900/20 transition-all duration-300 cursor-pointer group"
-                              onClick={(e) => handleRowClick(student.id, e)}
-                            >
-                              <TableCell className="font-medium text-gray-800 dark:text-gray-200">
-                                {(filters.page - 1) * filters.limit + index + 1}
-                              </TableCell>
-                              <TableCell>
-                                <div className="flex items-center gap-4">
-                                  <div className="relative">
-                                    <Avatar className="h-12 w-12 border-2 border-blue-200 dark:border-blue-800">
-                                      <AvatarImage src={student.photo ? `${process.env.NEXT_PUBLIC_BACKEND_URL}/uploads/students/${student.photo}` : ''} />
-                                      <AvatarFallback className="bg-gradient-to-br from-blue-500 to-indigo-600 text-white">
-                                        {student.first_name[0]}{student.last_name[0]}
-                                      </AvatarFallback>
-                                    </Avatar>
-                                    <div className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2 border-white dark:border-gray-900 ${student.isActive ? 'bg-green-500' : 'bg-gray-400'}`}></div>
-                                  </div>
-                                  <div>
-                                    <div className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-                                      {student.first_name} {student.last_name}
-                                    </div>
-                                    <div className="text-xs text-gray-500 dark:text-gray-400 mt-1 flex items-center gap-2">
-                                      <span className="flex items-center gap-1">
-                                        <span className="w-1.5 h-1.5 bg-blue-500 rounded-full"></span>
-                                        ID: {student.id}
-                                      </span>
-                                    </div>
-                                  </div>
+                            <tr key={student.id} data-clickable onClick={(e) => handleRowClick(student.id, e)}>
+                              <td className="kit-idx">{(filters.page - 1) * filters.limit + index + 1}</td>
+                              <td className="max-w-[260px]">
+                                <Person
+                                  src={photoUrl(student)}
+                                  first={student.first_name}
+                                  last={student.last_name}
+                                  seed={student.id}
+                                  online={student.isActive}
+                                  sub={[`ID ${student.id}`, tagBranch((student as any).branch_id)].filter(Boolean).join(' · ')}
+                                />
+                              </td>
+                              <td className="max-w-[230px]">
+                                <div className="space-y-0.5">
+                                  <Meta icon={Phone}>{formatPhone(student.phone_number)}</Meta>
+                                  {student.email && <Meta icon={Mail}>{student.email}</Meta>}
                                 </div>
-                              </TableCell>
-                              <TableCell>
-                                <div className="space-y-1.5">
-                                  <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
-                                    <Phone className="h-3 w-3 text-blue-500" />
-                                    <span>{formatPhone(student.phone_number)}</span>
-                                  </div>
-                                  {student.email && (
-                                    <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
-                                      <Mail className="h-3 w-3 text-purple-500" />
-                                      <span className="truncate max-w-[200px]">{student.email}</span>
-                                    </div>
-                                  )}
+                              </td>
+                              <td>
+                                <span className="font-mono text-[12.5px] text-[var(--muted-foreground)]">{student.password || '—'}</span>
+                              </td>
+                              <td className="text-[var(--muted-foreground)]">{student.age ?? '—'}</td>
+                              <td className="max-w-[240px]">{groupChips(student)}</td>
+                              <td>
+                                <Status on={!!student.isActive} />
+                              </td>
+                              <td onClick={(e) => e.stopPropagation()}>
+                                <div className="flex items-center justify-end gap-0.5">
+                                  <IconButton
+                                    label={student.isActive ? 'Nofaollashtirish' : 'Faollashtirish'}
+                                    tone={student.isActive ? 'warn' : 'ok'}
+                                    onClick={() => handleToggleActive(student, !student.isActive)}
+                                  >
+                                    <Power />
+                                  </IconButton>
+                                  {rowMenu(student)}
                                 </div>
-                              </TableCell>
-                              <TableCell>
-                                <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
-                                  <KeyRound className="h-3 w-3 text-amber-500" />
-                                  <span className="font-mono text-xs">{student.password || '-'}</span>
-                                </div>
-                              </TableCell>
-                              <TableCell>
-                                <Badge className="bg-gradient-to-r from-blue-500 to-indigo-600 text-white border-0 px-3 py-1">
-                                  <Calendar className="h-3 w-3 mr-1" />
-                                  {student.age} yosh
-                                </Badge>
-                              </TableCell>
-                              <TableCell>
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  {student.group_students && student.group_students.filter((gs: any) => !gs.left_date).length > 0 ? (
-                                    student.group_students
-                                      .filter((gs: any) => !gs.left_date)
-                                      .map((gs: any) => (
-                                        <Badge key={gs.id} className="bg-gradient-to-r from-emerald-500 to-teal-600 text-white border-0 px-3 py-1 whitespace-nowrap">
-                                          <Building className="h-3 w-3 mr-1" />
-                                          {gs.group?.name || 'Noma\'lum'}
-                                        </Badge>
-                                      ))
-                                  ) : (
-                                    <Badge variant="outline" className="border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-400">
-                                      Guruhsiz
-                                    </Badge>
-                                  )}
-                                </div>
-                              </TableCell>
-                              <TableCell>
-                                <Badge
-                                  className={
-                                    student.isActive
-                                      ? 'bg-gradient-to-r from-green-500 to-emerald-600 text-white border-0 px-3 py-1'
-                                      : 'bg-gradient-to-r from-gray-500 to-gray-600 text-white border-0 px-3 py-1'
-                                  }
-                                >
-                                  {student.isActive ? 'Faol' : 'Nofaol'}
-                                </Badge>
-                              </TableCell>
-                              <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                                <div className="flex items-center justify-end gap-2">
-                                  {student.isActive ? (
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => handleToggleActive(student, false)}
-                                      className="h-9 w-9 p-0 text-amber-600 hover:text-amber-700 hover:bg-amber-100 dark:hover:bg-amber-900/30 transition-all duration-300 hover:scale-110 rounded-lg"
-                                      title="Nofaollashtirish"
-                                    >
-                                      <Power className="h-4 w-4" />
-                                    </Button>
-                                  ) : (
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => handleToggleActive(student, true)}
-                                      className="h-9 w-9 p-0 text-green-600 hover:text-green-700 hover:bg-green-100 dark:hover:bg-green-900/30 transition-all duration-300 hover:scale-110 rounded-lg"
-                                      title="Faollashtirish"
-                                    >
-                                      <Power className="h-4 w-4" />
-                                    </Button>
-                                  )}
-                                  <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                      <Button 
-                                        variant="ghost" 
-                                        size="sm" 
-                                        className="h-9 w-9 p-0 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all duration-300 hover:scale-110 rounded-lg"
-                                      >
-                                        <MoreVertical className="h-4 w-4" />
-                                      </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent 
-                                      align="end" 
-                                      className="bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 shadow-xl rounded-lg min-w-[160px]"
-                                    >
-                                      <DropdownMenuItem 
-                                        onClick={() => router.push(`/students/${student.id}`)}
-                                        className="cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-all duration-300"
-                                      >
-                                        <Eye className="h-4 w-4 mr-2 text-blue-600" />
-                                        Koʻrish
-                                      </DropdownMenuItem>
-                                      <DropdownMenuItem 
-                                        onClick={() => router.push(`/students/${student.id}/edit`)}
-                                        className="cursor-pointer hover:bg-emerald-50 dark:hover:bg-emerald-900/30 transition-all duration-300"
-                                      >
-                                        <Edit className="h-4 w-4 mr-2 text-emerald-600" />
-                                        Tahrirlash
-                                      </DropdownMenuItem>
-                                      <DropdownMenuItem
-                                        onClick={() => {
-                                          setStudentToDelete(student);
-                                          setShowDeleteModal(true);
-                                        }}
-                                        className="cursor-pointer text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 transition-all duration-300"
-                                      >
-                                        <Trash2 className="h-4 w-4 mr-2" />
-                                        Oʻchirish
-                                      </DropdownMenuItem>
-                                    </DropdownMenuContent>
-                                  </DropdownMenu>
-                                </div>
-                              </TableCell>
-                            </TableRow>
+                              </td>
+                            </tr>
                           ))}
-                        </TableBody>
-                      </Table>
+                        </tbody>
+                      </table>
                     </div>
 
-                    {/* Mobile Cards */}
-                    <div className="xl:hidden space-y-4 p-4">
+                    <div className="lg:hidden">
                       {students.map((student) => (
-                        <div
-                          key={student.id}
-                          className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5 cursor-pointer transition-all duration-300 hover:shadow-xl hover:scale-[1.02] hover:border-blue-300 dark:hover:border-blue-700 group"
-                          onClick={(e) => handleRowClick(student.id, e)}
-                        >
-                          <div className="flex items-start justify-between mb-4">
-                            <div className="flex items-center gap-3">
-                              <div className="relative">
-                                <Avatar className="h-14 w-14 border-2 border-blue-200 dark:border-blue-800">
-                                  <AvatarImage src={student.photo ? `${process.env.NEXT_PUBLIC_BACKEND_URL}/uploads/students/${student.photo}` : ''} />
-                                  <AvatarFallback className="bg-gradient-to-br from-blue-500 to-indigo-600 text-white text-lg">
-                                    {student.first_name[0]}{student.last_name[0]}
-                                  </AvatarFallback>
-                                </Avatar>
-                                <div className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2 border-white dark:border-gray-800 ${student.isActive ? 'bg-green-500' : 'bg-gray-400'}`}></div>
-                              </div>
-                              <div>
-                                <h3 className="font-bold text-gray-900 dark:text-white text-lg">
-                                  {student.first_name} {student.last_name}
-                                </h3>
-                                <p className="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-2 mt-1">
-                                  <span className="flex items-center gap-1">
-                                    <span className="w-1.5 h-1.5 bg-blue-500 rounded-full"></span>
-                                    ID: {student.id}
-                                  </span>
-                                  <span className="w-1 h-1 bg-gray-300 rounded-full"></span>
-                                  <span className="flex items-center gap-1">
-                                    <Calendar className="h-3 w-3" />
-                                    {student.age} yosh
-                                  </span>
-                                </p>
-                              </div>
+                        <div key={student.id} className="kit-row cursor-pointer" onClick={(e) => handleRowClick(student.id, e)}>
+                          <div className="flex items-start gap-3">
+                            <div className="min-w-0 flex-1">
+                              <Person
+                                src={photoUrl(student)}
+                                first={student.first_name}
+                                last={student.last_name}
+                                seed={student.id}
+                                online={student.isActive}
+                                size={40}
+                                sub={[`ID ${student.id}`, student.age ? `${student.age} yosh` : null, tagBranch((student as any).branch_id)].filter(Boolean).join(' · ')}
+                              />
                             </div>
-                            <div onClick={(e) => e.stopPropagation()}>
-                              <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" size="sm" className="h-9 w-9 p-0 hover:bg-gray-100 dark:hover:bg-gray-700 transition-all duration-300">
-                                    <MoreVertical className="h-4 w-4" />
-                                  </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700">
-                                  <DropdownMenuItem onClick={() => router.push(`/students/${student.id}`)}>
-                                    <Eye className="h-4 w-4 mr-2 text-blue-600" />
-                                    Koʻrish
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem onClick={() => router.push(`/students/${student.id}/edit`)}>
-                                    <Edit className="h-4 w-4 mr-2 text-emerald-600" />
-                                    Tahrirlash
-                                  </DropdownMenuItem>
-                                  <DropdownMenuItem
-                                    onClick={() => {
-                                      setStudentToDelete(student);
-                                      setShowDeleteModal(true);
-                                    }}
-                                    className="text-red-600"
-                                  >
-                                    <Trash2 className="h-4 w-4 mr-2" />
-                                    Oʻchirish
-                                  </DropdownMenuItem>
-                                </DropdownMenuContent>
-                              </DropdownMenu>
-                            </div>
+                            <div onClick={(e) => e.stopPropagation()}>{rowMenu(student)}</div>
                           </div>
-
-                          <div className="space-y-3">
-                            <div className="flex items-center gap-3 text-sm">
-                              <Phone className="h-4 w-4 text-blue-500" />
-                              <span className="text-gray-700 dark:text-gray-300">{formatPhone(student.phone_number)}</span>
-                            </div>
-                            
-                            {student.email && (
-                              <div className="flex items-center gap-3 text-sm">
-                                <Mail className="h-4 w-4 text-purple-500" />
-                                <span className="text-gray-700 dark:text-gray-300 truncate">{student.email}</span>
-                              </div>
-                            )}
-
-                            <div className="flex items-center gap-3 text-sm">
-                              <KeyRound className="h-4 w-4 text-amber-500" />
-                              <span className="text-gray-700 dark:text-gray-300 font-mono text-xs">{student.password || '-'}</span>
-                            </div>
-
-                            <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-gray-700">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                {student.group_students && student.group_students.filter((gs: any) => !gs.left_date).length > 0 ? (
-                                  student.group_students
-                                    .filter((gs: any) => !gs.left_date)
-                                    .map((gs: any) => (
-                                      <Badge key={gs.id} className="bg-gradient-to-r from-emerald-500 to-teal-600 text-white border-0 px-2.5 py-1 text-xs whitespace-nowrap">
-                                        <Building className="h-3 w-3 mr-1" />
-                                        {gs.group?.name || 'Noma\'lum'}
-                                      </Badge>
-                                    ))
-                                ) : (
-                                  <Badge variant="outline" className="border-gray-300 dark:border-gray-700">
-                                    Guruhsiz
-                                  </Badge>
-                                )}
-                                
-                                <Badge
-                                  className={
-                                    student.isActive
-                                      ? 'bg-gradient-to-r from-green-500 to-emerald-600 text-white border-0 px-3 py-1'
-                                      : 'bg-gradient-to-r from-gray-500 to-gray-600 text-white border-0 px-3 py-1'
-                                  }
-                                >
-                                  {student.isActive ? 'Faol' : 'Nofaol'}
-                                </Badge>
-                              </div>
-                              
-                              <div className="flex gap-1">
-                                {student.isActive ? (
-                                  <Button
-                                    size="sm"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleToggleActive(student, false);
-                                    }}
-                                    className="bg-amber-500 hover:bg-amber-600 text-white text-xs px-2 py-1 h-auto transition-all duration-300 hover:scale-105"
-                                    title="Nofaollashtirish"
-                                  >
-                                    <Power className="h-3 w-3" />
-                                  </Button>
-                                ) : (
-                                  <Button
-                                    size="sm"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleToggleActive(student, true);
-                                    }}
-                                    className="bg-green-500 hover:bg-green-600 text-white text-xs px-2 py-1 h-auto transition-all duration-300 hover:scale-105"
-                                    title="Faollashtirish"
-                                  >
-                                    <Power className="h-3 w-3" />
-                                  </Button>
-                                )}
-                              </div>
-                            </div>
+                          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 pl-[52px]">
+                            <Meta icon={Phone}>{formatPhone(student.phone_number)}</Meta>
+                            {student.password && <Meta icon={KeyRound} mono>{student.password}</Meta>}
+                          </div>
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-[52px]">
+                            {groupChips(student, 3)}
+                            {!student.isActive && <Chip tone="bad" dot>Nofaol</Chip>}
                           </div>
                         </div>
                       ))}
                     </div>
-
-                    {/* Pagination */}
-                    {totalPages > 1 && (
-                      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-6 pt-6 px-6 border-t border-gray-200 dark:border-gray-800">
-                        <div className="text-sm text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-gray-800/50 px-4 py-2 rounded-lg">
-                          Sahifa {filters.page} / {totalPages} • Jami {totalStudents} ta student
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handlePageChange(filters.page - 1)}
-                            disabled={filters.page === 1}
-                            className="border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-400 transition-all duration-300 hover:scale-105"
-                          >
-                            <ChevronLeft className="h-4 w-4 mr-1" />
-                            Oldingi
-                          </Button>
-                          <div className="flex items-center gap-1">
-                            {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                              let pageNum;
-                              if (totalPages <= 5) pageNum = i + 1;
-                              else if (filters.page <= 3) pageNum = i + 1;
-                              else if (filters.page >= totalPages - 2)
-                                pageNum = totalPages - 4 + i;
-                              else pageNum = filters.page - 2 + i;
-                              return (
-                                <Button
-                                  key={pageNum}
-                                  variant={filters.page === pageNum ? 'default' : 'outline'}
-                                  size="sm"
-                                  onClick={() => handlePageChange(pageNum)}
-                                  className={`h-9 w-9 p-0 transition-all duration-300 hover:scale-105 ${
-                                    filters.page === pageNum
-                                      ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:from-blue-700 hover:to-indigo-700'
-                                      : 'border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
-                                  }`}
-                                >
-                                  {pageNum}
-                                </Button>
-                              );
-                            })}
-                          </div>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handlePageChange(filters.page + 1)}
-                            disabled={filters.page === totalPages}
-                            className="border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-400 transition-all duration-300 hover:scale-105"
-                          >
-                            Keyingi
-                            <ChevronRight className="h-4 w-4 ml-1" />
-                          </Button>
-                        </div>
-                      </div>
-                    )}
                   </>
                 ) : (
-                  // Grid View
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 p-6">
+                  <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 md:p-4 xl:grid-cols-3 2xl:grid-cols-4">
                     {students.map((student) => (
                       <div
                         key={student.id}
-                        className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 cursor-pointer transition-all duration-300 hover:shadow-2xl hover:scale-[1.02] hover:border-blue-300 dark:hover:border-blue-700 group"
                         onClick={(e) => handleRowClick(student.id, e)}
+                        className="group cursor-pointer rounded-[18px] border border-[var(--border)] bg-[var(--card)] p-4 transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:border-[color-mix(in_oklab,var(--accent)_30%,transparent)] hover:shadow-[0_10px_28px_-14px_rgb(15_23_42/0.3)]"
                       >
-                        <div className="flex flex-col items-center text-center">
-                          <div className="relative mb-4">
-                            <Avatar className="h-24 w-24 border-4 border-blue-200 dark:border-blue-800 group-hover:border-blue-400 transition-all duration-300">
-                              <AvatarImage src={student.photo ? `${process.env.NEXT_PUBLIC_BACKEND_URL}/uploads/students/${student.photo}` : ''} />
-                              <AvatarFallback className="bg-gradient-to-br from-blue-500 to-indigo-600 text-white text-2xl">
-                                {student.first_name[0]}{student.last_name[0]}
-                              </AvatarFallback>
-                            </Avatar>
-                            <div className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-full border-2 border-white dark:border-gray-800 ${student.isActive ? 'bg-green-500' : 'bg-gray-400'}`}></div>
-                          </div>
-                          
-                          <h3 className="font-bold text-gray-900 dark:text-white text-xl mb-1">
-                            {student.first_name} {student.last_name}
-                          </h3>
-                          <p className="text-sm text-gray-500 dark:text-gray-400 mb-3">
-                            ID: {student.id} • {student.age} yosh
-                          </p>
-                          
-                          <div className="w-full space-y-2 mb-4">
-                            <div className="flex items-center justify-center gap-2 text-sm text-gray-600 dark:text-gray-400">
-                              <Phone className="h-4 w-4 text-blue-500" />
-                              <span>{formatPhone(student.phone_number)}</span>
-                            </div>
-                            {student.email && (
-                              <div className="flex items-center justify-center gap-2 text-sm text-gray-600 dark:text-gray-400">
-                                <Mail className="h-4 w-4 text-purple-500" />
-                                <span className="truncate max-w-[200px]">{student.email}</span>
-                              </div>
-                            )}
-                            <div className="flex items-center justify-center gap-2 text-sm text-gray-600 dark:text-gray-400">
-                              <KeyRound className="h-4 w-4 text-amber-500" />
-                              <span className="font-mono text-xs">{student.password || '-'}</span>
-                            </div>
-                          </div>
-                          
-                          <div className="flex flex-wrap items-center gap-1.5 mb-4">
-                            {student.group_students && student.group_students.filter((gs: any) => !gs.left_date).length > 0 ? (
-                              student.group_students
-                                .filter((gs: any) => !gs.left_date)
-                                .map((gs: any) => (
-                                  <Badge key={gs.id} className="bg-gradient-to-r from-emerald-500 to-teal-600 text-white border-0 px-2.5 py-1 text-xs whitespace-nowrap">
-                                    <Building className="h-3 w-3 mr-1" />
-                                    {gs.group?.name || 'Noma\'lum'}
-                                  </Badge>
-                                ))
-                            ) : (
-                              <Badge variant="outline" className="border-gray-300 dark:border-gray-700">
-                                Guruhsiz
-                              </Badge>
-                            )}
-                            
-                            <Badge
-                              className={
-                                student.isActive
-                                  ? 'bg-gradient-to-r from-green-500 to-emerald-600 text-white border-0 px-3 py-1'
-                                  : 'bg-gradient-to-r from-gray-500 to-gray-600 text-white border-0 px-3 py-1'
-                              }
-                            >
-                              {student.isActive ? 'Faol' : 'Nofaol'}
-                            </Badge>
-                          </div>
-                          
-                          <div className="flex items-center gap-2 w-full" onClick={(e) => e.stopPropagation()}>
-                            {student.isActive ? (
-                              <Button
-                                size="sm"
-                                onClick={() => handleToggleActive(student, false)}
-                                className="flex-1 bg-amber-500 hover:bg-amber-600 text-white transition-all duration-300 hover:scale-105"
-                              >
-                                <Power className="h-4 w-4 mr-1" />
-                                Nofaollashtirish
-                              </Button>
-                            ) : (
-                              <Button
-                                size="sm"
-                                onClick={() => handleToggleActive(student, true)}
-                                className="flex-1 bg-green-500 hover:bg-green-600 text-white transition-all duration-300 hover:scale-105"
-                              >
-                                <Power className="h-4 w-4 mr-1" />
-                                Faollashtirish
-                              </Button>
-                            )}
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => router.push(`/students/${student.id}`)}
-                              className="flex-1 border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all duration-300 hover:scale-105"
-                            >
-                              <Eye className="h-4 w-4 mr-1" />
-                              Ko'rish
-                            </Button>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button variant="outline" size="sm" className="px-2 border-gray-300 dark:border-gray-700">
-                                  <MoreVertical className="h-4 w-4" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuItem onClick={() => router.push(`/students/${student.id}/edit`)}>
-                                  <Edit className="h-4 w-4 mr-2" />
-                                  Tahrirlash
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  onClick={() => {
-                                    setStudentToDelete(student);
-                                    setShowDeleteModal(true);
-                                  }}
-                                  className="text-red-600"
-                                >
-                                  <Trash2 className="h-4 w-4 mr-2" />
-                                  Oʻchirish
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </div>
+                        <div className="flex items-start justify-between gap-2">
+                          <Avatar src={photoUrl(student)} first={student.first_name} last={student.last_name} seed={student.id} size={48} online={student.isActive} />
+                          <div onClick={(e) => e.stopPropagation()}>{rowMenu(student)}</div>
+                        </div>
+                        <div className="mt-3 truncate text-[15px] font-semibold tracking-[-0.01em] text-[var(--foreground)]">
+                          {student.first_name} {student.last_name}
+                        </div>
+                        <div className="tabular mt-0.5 text-[12px] text-[var(--faint)]">
+                          ID {student.id}
+                          {student.age ? ` · ${student.age} yosh` : ''}
+                        </div>
+                        <div className="mt-3 space-y-1">
+                          <Meta icon={Phone}>{formatPhone(student.phone_number)}</Meta>
+                          {student.email && <Meta icon={Mail}>{student.email}</Meta>}
+                          {student.password && <Meta icon={KeyRound} mono>{student.password}</Meta>}
+                        </div>
+                        <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--border)] pt-3">
+                          {groupChips(student, 1)}
+                          <Status on={!!student.isActive} />
                         </div>
                       </div>
                     ))}
                   </div>
                 )}
-              </CardContent>
-            </Card>
-          </div>
-        </div>
+
+                <Pager
+                  page={filters.page}
+                  totalPages={totalPages}
+                  onPage={handlePageChange}
+                  summary={`${from}–${to} / ${totalStudents}`}
+                  limit={filters.limit}
+                  onLimit={handleLimitChange}
+                  limits={[10, 20, 50, 100]}
+                />
+              </div>
+            )}
+          </Panel>
+        </PageShell>
 
         {/* Delete Confirmation Modal */}
         <Dialog open={showDeleteModal} onOpenChange={setShowDeleteModal}>
-          <DialogContent className="bg-white dark:bg-gray-900 max-w-md rounded-2xl shadow-2xl border-0 p-0 overflow-hidden">
-            <div className="bg-gradient-to-r from-red-500 to-pink-600 p-6 text-white">
+          <DialogContent className="max-w-md p-0 overflow-hidden">
+            <div className="px-6 pt-6 pb-1">
               <DialogHeader>
-                <DialogTitle className="text-2xl font-bold text-white flex items-center gap-2">
+                <DialogTitle className="flex items-center gap-2">
                   <Trash2 className="h-6 w-6" />
                   Studentni Oʻchirish
                 </DialogTitle>
-                <DialogDescription className="text-white/90 text-lg">
+                <DialogDescription>
                   Bu amalni ortga qaytarib bo'lmaydi
                 </DialogDescription>
               </DialogHeader>
@@ -1381,7 +938,7 @@ export default function StudentsPage() {
                 <Button 
                   variant="outline" 
                   onClick={() => setShowDeleteModal(false)} 
-                  className="flex-1 border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all duration-300"
+                  className="flex-1 "
                 >
                   Bekor qilish
                 </Button>
@@ -1389,7 +946,7 @@ export default function StudentsPage() {
                   variant="destructive"
                   onClick={handleDelete}
                   disabled={isDeleting}
-                  className="flex-1 bg-gradient-to-r from-red-500 to-pink-600 hover:from-red-600 hover:to-pink-700 text-white transition-all duration-300"
+                  className="flex-1 transition-all duration-300"
                 >
                   {isDeleting ? (
                     <>
@@ -1410,14 +967,14 @@ export default function StudentsPage() {
 
         {/* Activate Confirmation Modal */}
         <Dialog open={showActivateModal} onOpenChange={setShowActivateModal}>
-          <DialogContent className="bg-white dark:bg-gray-900 max-w-md rounded-2xl shadow-2xl border-0 p-0 overflow-hidden">
-            <div className="bg-gradient-to-r from-green-500 to-emerald-600 p-6 text-white">
+          <DialogContent className="max-w-md p-0 overflow-hidden">
+            <div className="px-6 pt-6 pb-1">
               <DialogHeader>
-                <DialogTitle className="text-2xl font-bold text-white flex items-center gap-2">
+                <DialogTitle className="flex items-center gap-2">
                   <Power className="h-6 w-6" />
                   Studentni Faollashtirish
                 </DialogTitle>
-                <DialogDescription className="text-white/90 text-lg">
+                <DialogDescription>
                   Student tizimga qayta kirishi mumkin bo'ladi
                 </DialogDescription>
               </DialogHeader>
@@ -1443,14 +1000,14 @@ export default function StudentsPage() {
                 <Button 
                   variant="outline" 
                   onClick={() => setShowActivateModal(false)} 
-                  className="flex-1 border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all duration-300"
+                  className="flex-1 "
                 >
                   Bekor qilish
                 </Button>
                 <Button
                   onClick={handleActivate}
                   disabled={isActivating}
-                  className="flex-1 bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white transition-all duration-300"
+                  className="flex-1 transition-all duration-300"
                 >
                   {isActivating ? (
                     <>
@@ -1471,14 +1028,14 @@ export default function StudentsPage() {
 
         {/* Bulk Import Modal */}
         <Dialog open={showBulkModal} onOpenChange={setShowBulkModal}>
-          <DialogContent className="sm:max-w-[900px] max-h-[85vh] bg-white dark:bg-gray-900 rounded-2xl shadow-2xl border-0 p-0 overflow-hidden">
-            <div className="bg-gradient-to-r from-blue-500 to-indigo-600 p-6 text-white">
+          <DialogContent className="sm:max-w-[900px] max-h-[85vh] p-0 overflow-hidden">
+            <div className="px-6 pt-6 pb-1">
               <DialogHeader>
-                <DialogTitle className="text-2xl font-bold text-white flex items-center gap-2">
+                <DialogTitle className="flex items-center gap-2">
                   <Upload className="h-6 w-6" />
                   Excel dan Import
                 </DialogTitle>
-                <DialogDescription className="text-white/90 text-lg">
+                <DialogDescription>
                   {bulkData.length} ta student topildi. Import qilishdan oldin tekshirib oling.
                 </DialogDescription>
               </DialogHeader>
@@ -1527,14 +1084,14 @@ export default function StudentsPage() {
                   if (fileInputRef.current) fileInputRef.current.value = '';
                 }}
                 disabled={isBulkCreating}
-                className="border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all duration-300"
+               
               >
                 Bekor qilish
               </Button>
               <Button
                 onClick={handleBulkCreate}
                 disabled={isBulkCreating || bulkData.length === 0}
-                className="bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white transition-all duration-300"
+                className="transition-all duration-300"
               >
                 {isBulkCreating ? (
                   <>
@@ -1551,17 +1108,17 @@ export default function StudentsPage() {
 
         {/* Tariff limit modal */}
         <Dialog open={showTariffLimitModal} onOpenChange={setShowTariffLimitModal}>
-          <DialogContent className="sm:max-w-[450px] bg-white rounded-2xl shadow-2xl border-0 p-0 overflow-hidden">
-            <div className="bg-gradient-to-r from-amber-500 to-orange-600 p-6 text-white text-center">
-              <div className="mx-auto w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mb-3">
+          <DialogContent className="sm:max-w-[450px] p-0 overflow-hidden">
+            <div className="p-6 text-center">
+              <div className="mx-auto mb-3 grid size-14 place-items-center rounded-[18px] bg-[var(--accent-soft)] text-[var(--accent)]">
                 <AlertCircle className="h-8 w-8" />
               </div>
               <DialogHeader>
-                <DialogTitle className="text-2xl font-bold text-white">Cheklov mavjud</DialogTitle>
+                <DialogTitle className="text-center">Cheklov mavjud</DialogTitle>
               </DialogHeader>
             </div>
             <div className="p-6 text-center">
-              <p className="text-gray-700 text-lg mb-2">
+              <p className="text-[14px] text-[var(--muted-foreground)] mb-2">
                 {tariffLimitMessage}
               </p>
               <p className="text-gray-500 text-sm">
@@ -1571,7 +1128,7 @@ export default function StudentsPage() {
             <DialogFooter className="p-4 border-t border-gray-100 flex justify-center">
               <Button
                 onClick={() => setShowTariffLimitModal(false)}
-                className="bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white px-8"
+                className="px-8"
               >
                 Tushunarli
               </Button>
@@ -1581,19 +1138,19 @@ export default function StudentsPage() {
 
         {/* Bulk confirm modal */}
         <Dialog open={showBulkConfirmModal} onOpenChange={setShowBulkConfirmModal}>
-          <DialogContent className="sm:max-w-[420px] bg-white rounded-2xl shadow-2xl border-0 p-0 overflow-hidden">
-            <div className={`p-6 text-center ${bulkConfirmAction === 'activate' ? 'bg-gradient-to-r from-green-500 to-emerald-600' : 'bg-gradient-to-r from-amber-500 to-red-500'} text-white`}>
-              <div className="mx-auto w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mb-3">
-                {bulkConfirmAction === 'activate' ? <CheckCircle className="h-8 w-8" /> : <XCircle className="h-8 w-8" />}
+          <DialogContent className="sm:max-w-[420px] p-0 overflow-hidden">
+            <div className="px-6 pt-7 text-center">
+              <div className={`mx-auto mb-3 grid size-14 place-items-center rounded-[18px] ${bulkConfirmAction === 'activate' ? 'bg-[color-mix(in_oklab,var(--ok)_14%,transparent)] text-[var(--ok)]' : 'bg-[color-mix(in_oklab,var(--bad)_12%,transparent)] text-[var(--bad)]'}`}>
+                {bulkConfirmAction === 'activate' ? <CheckCircle className="h-7 w-7" /> : <XCircle className="h-7 w-7" />}
               </div>
               <DialogHeader>
-                <DialogTitle className="text-2xl font-bold text-white">
+                <DialogTitle className="text-center">
                   {bulkConfirmAction === 'activate' ? 'Barchasini faollashtirish' : 'Barchasini nofaollashtirish'}
                 </DialogTitle>
               </DialogHeader>
             </div>
-            <div className="p-6 text-center">
-              <p className="text-gray-700 text-lg">
+            <div className="px-6 pb-2 text-center">
+              <p className="text-[14px] text-[var(--muted-foreground)]">
                 {bulkConfirmAction === 'activate'
                   ? `Markazdagi barcha nofaol studentlarni faollashtirishni tasdiqlaysizmi?`
                   : `Markazdagi barcha faol studentlarni nofaollashtirishni tasdiqlaysizmi?`}
@@ -1610,7 +1167,8 @@ export default function StudentsPage() {
               <Button
                 onClick={handleBulkToggle}
                 disabled={bulkActionLoading}
-                className={`flex-1 ${bulkConfirmAction === 'activate' ? 'bg-green-600 hover:bg-green-700' : 'bg-red-500 hover:bg-red-600'} text-white`}
+                variant={bulkConfirmAction === 'activate' ? 'default' : 'destructive'}
+                className="flex-1"
               >
                 {bulkActionLoading ? (
                   <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Bajarilmoqda...</>
@@ -1624,22 +1182,22 @@ export default function StudentsPage() {
 
         {/* Bulk result modal */}
         <Dialog open={showBulkResultModal} onOpenChange={setShowBulkResultModal}>
-          <DialogContent className="sm:max-w-[420px] bg-white rounded-2xl shadow-2xl border-0 p-0 overflow-hidden">
-            <div className="bg-gradient-to-r from-blue-500 to-indigo-600 p-6 text-white text-center">
-              <div className="mx-auto w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mb-3">
+          <DialogContent className="sm:max-w-[420px] p-0 overflow-hidden">
+            <div className="p-6 text-center">
+              <div className="mx-auto mb-3 grid size-14 place-items-center rounded-[18px] bg-[var(--accent-soft)] text-[var(--accent)]">
                 <CheckCircle className="h-8 w-8" />
               </div>
               <DialogHeader>
-                <DialogTitle className="text-2xl font-bold text-white">Amal bajarildi</DialogTitle>
+                <DialogTitle className="text-center">Amal bajarildi</DialogTitle>
               </DialogHeader>
             </div>
             <div className="p-6 text-center">
-              <p className="text-gray-700 text-lg">{bulkResultMessage}</p>
+              <p className="text-[14px] text-[var(--muted-foreground)]">{bulkResultMessage}</p>
             </div>
             <DialogFooter className="p-4 border-t border-gray-100 flex justify-center">
               <Button
                 onClick={() => setShowBulkResultModal(false)}
-                className="bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white px-8"
+                className="px-8"
               >
                Tushunarli
               </Button>
@@ -1649,13 +1207,13 @@ export default function StudentsPage() {
 
         {/* Import result modal */}
         <Dialog open={showImportResultModal} onOpenChange={setShowImportResultModal}>
-          <DialogContent className="sm:max-w-[460px] bg-white rounded-2xl shadow-2xl border-0 p-0 overflow-hidden">
-            <div className="bg-gradient-to-r from-blue-500 to-indigo-600 p-6 text-white text-center">
-              <div className="mx-auto w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mb-3">
+          <DialogContent className="sm:max-w-[460px] p-0 overflow-hidden">
+            <div className="p-6 text-center">
+              <div className="mx-auto mb-3 grid size-14 place-items-center rounded-[18px] bg-[var(--accent-soft)] text-[var(--accent)]">
                 <CheckCircle className="h-8 w-8" />
               </div>
               <DialogHeader>
-                <DialogTitle className="text-2xl font-bold text-white">Import natijasi</DialogTitle>
+                <DialogTitle className="text-center">Import natijasi</DialogTitle>
               </DialogHeader>
             </div>
             <div className="p-6 space-y-4">
@@ -1679,7 +1237,7 @@ export default function StudentsPage() {
             <DialogFooter className="p-4 border-t border-gray-100 flex justify-center">
               <Button
                 onClick={() => setShowImportResultModal(false)}
-                className="bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white px-8"
+                className="px-8"
               >
                Tushunarli
               </Button>
@@ -1726,7 +1284,7 @@ export default function StudentsPage() {
                   setBulkPasswordDialogOpen(false);
                 } catch { toast.error('Xatolik yuz berdi'); }
                 finally { setBulkPasswordLoading(false); }
-              }} disabled={bulkPasswordLoading} className="h-8 text-xs bg-purple-600 hover:bg-purple-700 text-white">
+              }} disabled={bulkPasswordLoading} className="h-8 text-xs">
                 {bulkPasswordLoading ? <><Loader2 className="h-3 w-3 mr-1 animate-spin" /> Saqlanmoqda</> : 'Saqlash'}
               </Button>
             </DialogFooter>

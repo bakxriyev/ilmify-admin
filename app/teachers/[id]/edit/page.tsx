@@ -48,6 +48,7 @@ export default function EditTeacherPage() {
         fd.append('phone_number', data.phone_number);
         fd.append('teacher_type', data.teacher_type);
         if (data.password) fd.append('password', data.password);
+        if (data.branch_id) fd.append('branch_id', String(data.branch_id));
         await teachersApi.update(id, fd);
       } else {
         const payload: Record<string, any> = {
@@ -57,9 +58,11 @@ export default function EditTeacherPage() {
           teacher_type: data.teacher_type,
         };
         if (data.password) payload.password = data.password;
+        if (data.branch_id) payload.branch_id = data.branch_id;
         await teachersApi.update(id, payload);
       }
-      router.push(`/teachers/${id}`);
+      const moved = data.branch_id && Number((teacher as any)?.branch_id) !== Number(data.branch_id);
+      router.push(moved ? '/teachers' : `/teachers/${id}`);
     } catch (err: any) {
       setError(err.message || 'O\'qituvchini yangilashda xatolik');
     } finally {
@@ -125,6 +128,7 @@ export default function EditTeacherPage() {
                   password: '',
                   teacher_type: teacher.teacher_type,
                   photo: teacher.photo,
+                  branch_id: (teacher as any).branch_id ? Number((teacher as any).branch_id) : null,
                 }}
                 onSubmit={handleSubmit}
                 isSubmitting={isSubmitting}

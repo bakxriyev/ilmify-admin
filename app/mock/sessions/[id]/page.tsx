@@ -15,7 +15,7 @@ import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { SessionDialog } from '@/components/mock/SessionDialog';
-import { BandChip, centerId, IconBtn, StatusPill, WEB_URL } from '@/components/mock/bits';
+import { BandChip, CD_URL, IconBtn, StatusPill } from '@/components/mock/bits';
 import { ExamDetailDialog } from '@/components/mock/ExamDetail';
 import { mockApi, when, type MockBooking, type People, type SessionDetail } from '@/services/mockApi';
 import { apiError, som } from '@/services/superApi';
@@ -93,7 +93,7 @@ export default function MockSessionPage({ params }: { params: Promise<{ id: stri
   const unpaidWaiting = s && s.price > 0 ? waiting.filter((b) => !b.paid) : [];
   const start = s?.started_at ? Date.parse(s.started_at) : null;
   const end = s?.ends_at ? Date.parse(s.ends_at) : null;
-  const kiosk = `${WEB_URL}/cd/${centerId() || ''}`;
+  const kiosk = CD_URL;
   // The section on the (server-synced) clock, so the panel moves on without waiting for a poll.
   const tl = s?.timeline;
   const live: { section: keyof typeof SECTION; left: number } = !tl ? { section: 'listening', left: 0 }
@@ -128,7 +128,7 @@ export default function MockSessionPage({ params }: { params: Promise<{ id: stri
                     <StatusPill s={s} always />
                   </div>
                   <p className="mt-1 text-[13.5px] text-[var(--muted-foreground)] tabular-nums">
-                    {when(s.starts_at)} · {s.test_title} · {s.price ? som(s.price) : 'bepul'}{s.outsiders ? ' · mehmonlar ham' : ''}
+                    {when(s.starts_at)} · {s.test_title || 'har kimga tasodifiy test'} · {s.price ? som(s.price) : 'bepul'}{s.outsiders ? ' · mehmonlar ham' : ''}
                   </p>
                   <p className="mt-0.5 text-[13px] text-[var(--muted-foreground)]">Natija: {s.results_at ? when(s.results_at) : <button type="button" onClick={() => setEdit(true)} className="font-medium text-[var(--accent-ink)] underline-offset-4 hover:underline">sanasini belgilang</button>}</p>
                 </div>
@@ -298,6 +298,7 @@ function BookingRow({ b, s, busy, run, onOpen, card }: {
     <>
         <p className="font-medium">{b.name}{b.guest && <span className="ml-1.5 rounded-full bg-[color-mix(in_oklab,var(--foreground)_6%,transparent)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--muted-foreground)]">mehmon</span>}</p>
         <p className="text-[12px] text-[var(--muted-foreground)] tabular-nums">{b.phone}{b.speaking_at ? ` · speaking ${when(b.speaking_at)}` : ''}</p>
+        {b.test_title && s.started_at ? <p className="truncate text-[11.5px] text-[var(--faint)]">Test: {b.test_title}</p> : null}
     </>
   );
   const seatEl = (

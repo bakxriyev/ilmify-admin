@@ -179,7 +179,8 @@ export const studentsApi = {
   /**
    * Yangi student yaratish (JSON)
    */
-  create: async (data: CreateStudentRequest | FormData): Promise<Student> => {
+  /** `branchId`: the branch the new student joins (sent as the request's branch, since the body is multipart). */
+  create: async (data: CreateStudentRequest | FormData, branchId?: number | null): Promise<Student> => {
     try {
       let body: FormData;
       if (data instanceof FormData) {
@@ -198,7 +199,7 @@ export const studentsApi = {
       }
 
       const response = await api.post('/students', body, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+        headers: { 'Content-Type': 'multipart/form-data', ...(branchId ? { 'x-branch-id': String(branchId) } : {}) },
       });
       return response.data;
     } catch (error) {

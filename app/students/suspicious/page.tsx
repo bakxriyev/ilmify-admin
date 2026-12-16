@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
+import { PageLoader } from '@/components/kit';
 import {
   Users, AlertTriangle, Search, RefreshCw, Loader2, Trash2,
   UserPlus, Eye, Phone, Mail, Building, AlertCircle, CheckCircle,
@@ -205,9 +206,7 @@ export default function SuspiciousStudentsPage() {
 
             {/* Content */}
             {loading ? (
-              <div className="flex items-center justify-center min-h-[40vh]">
-                <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-              </div>
+              <PageLoader inline />
             ) : filteredGroups.length === 0 ? (
               <div className="text-center py-24">
                 <div className="inline-block p-6 bg-green-100 rounded-full mb-6">

@@ -63,6 +63,7 @@ export const NAV_SECTIONS: NavSection[] = [
         ],
       },
       { label: 'Xonalar', path: '/rooms', icon: DoorOpen, permKey: 'rooms' },
+      { label: 'Filiallar', path: '/branches', icon: Building2, permKey: 'rooms', roleRequired: 'director' },
     ],
   },
   {

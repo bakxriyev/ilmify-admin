@@ -2,21 +2,24 @@
 
 import { useEffect, useState } from 'react';
 import { groupsApi } from '@/services/groupsApi';
+import { branchKey } from '@/lib/branch';
 
 export interface GroupLite { id: number; name: string; teacher: string }
 
 let cache: GroupLite[] | null = null;
+let cacheBranch = '';
 const KEY = 'lms_last_group';
 
 /** The center's groups, cached for the session; also remembers the last picked group. */
 export function useGroups() {
-  const [groups, setGroups] = useState<GroupLite[] | null>(cache);
+  const [groups, setGroups] = useState<GroupLite[] | null>(cacheBranch === branchKey() ? cache : null);
   useEffect(() => {
-    if (cache) return;
+    if (cache && cacheBranch === branchKey()) return;
     let live = true;
     groupsApi
       .getAll({ limit: 500, include: 'mainTeacher' })
       .then((r) => {
+        cacheBranch = branchKey();
         cache = (r.data || [])
           .map((g) => ({ id: Number(g.id), name: g.name, teacher: g.mainTeacher ? `${g.mainTeacher.first_name} ${g.mainTeacher.last_name}`.trim() : '' }))
           .sort((a, b) => a.name.localeCompare(b.name));

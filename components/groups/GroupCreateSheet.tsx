@@ -13,6 +13,7 @@ import { teachersApi, type Teacher } from '@/services/teachersApi';
 import { roomsApi, type Room } from '@/services/roomsApi';
 import { todayIso, UZ_MONTHS } from '@/services/intakeApi';
 import { cn } from '@/lib/utils';
+import { BranchField } from '@/components/shell/BranchField';
 
 type Parity = 'odd' | 'even' | 'everyday';
 interface GLevel { id: string; name: string; title: string }
@@ -68,6 +69,7 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
     start_time: '14:00',
     end_time: '15:30',
     months: 3,
+    branch_id: null as number | null,
   };
   const [f, setF] = useState(blank);
   const set = (p: Partial<typeof blank>) => setF((x) => ({ ...x, ...p }));
@@ -94,8 +96,25 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
   const days = lessonDays(f.parity, f.weekdays);
   const dates = useMemo(() => planDates(f.start_date, f.months, days), [f.start_date, f.months, days.join()]);
   const startsOff = !!f.start_date && !days.includes(utc(f.start_date).getUTCDay());
-  const mains = teachers.filter((t) => t.teacher_type === 'MAIN_TEACHER');
-  const supports = teachers.filter((t) => t.teacher_type === 'SUPPORT');
+  // A group lives in one branch: its teachers and room come from that branch.
+  const inBranch = <T extends { branch_id?: number | string | null }>(x: T) =>
+    !f.branch_id || x.branch_id == null || Number(x.branch_id) === f.branch_id;
+  const mains = teachers.filter((t) => t.teacher_type === 'MAIN_TEACHER' && inBranch(t as any));
+  const supports = teachers.filter((t) => t.teacher_type === 'SUPPORT' && inBranch(t as any));
+  const branchRooms = rooms.filter((r) => inBranch(r as any));
+  const pickBranch = (id: number) =>
+    setF((x) => {
+      if (x.branch_id === id) return x;
+      const okT = (tid: string) => !tid || teachers.some((t) => String(t.id) === tid && Number((t as any).branch_id) === id);
+      const okR = !x.room_id || rooms.some((r) => String(r.id) === x.room_id && Number((r as any).branch_id) === id);
+      return {
+        ...x,
+        branch_id: id,
+        teacher_id: okT(x.teacher_id) ? x.teacher_id : '',
+        support_teacher_id: okT(x.support_teacher_id) ? x.support_teacher_id : '',
+        room_id: okR ? x.room_id : '',
+      };
+    });
   const timeOk = !!f.start_time && (!f.end_time || f.end_time > f.start_time);
 
   const problems = [
@@ -133,6 +152,7 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
         time: f.start_time,
         start_time: f.start_time,
         ...(f.end_time ? { end_time: f.end_time } : {}),
+        ...(f.branch_id ? { branch_id: f.branch_id } : {}),
       });
       toast.success(`“${f.name.trim()}” yaratildi: ${dates.length} ta dars jadvalga qo‘yildi`);
       onCreated();
@@ -206,6 +226,7 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
 
           {/* basics */}
           <section className="grid gap-3 sm:grid-cols-2">
+            <BranchField value={f.branch_id} onChange={pickBranch} className="sm:col-span-2" />
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="g-name">Guruh nomi</Label>
               <Input id="g-name" value={f.name} onChange={(e) => set({ name: e.target.value, nameTouched: true })} placeholder={level ? `${level.name} ${level.title}` : 'masalan: Matematika 7-sinf'} />
@@ -222,7 +243,7 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
             </Field>
             <Field label="Xona (ixtiyoriy)" id="g-room">
               <NativeSelect id="g-room" value={f.room_id} onChange={(v) => set({ room_id: v })} placeholder="Tanlanmagan">
-                {rooms.map((r) => <option key={r.id} value={r.id}>{r.name}{r.capacity ? ` · ${r.capacity} o‘rin` : ''}</option>)}
+                {branchRooms.map((r) => <option key={r.id} value={r.id}>{r.name}{r.capacity ? ` · ${r.capacity} o‘rin` : ''}</option>)}
               </NativeSelect>
             </Field>
             <Field label="Oylik to‘lov" id="g-price">

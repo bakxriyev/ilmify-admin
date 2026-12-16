@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Check, Loader2 } from 'lucide-react';
+import { Check, Loader2, Shuffle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,12 +11,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { fromLocalInput, mockApi, toLocalInput, type MockSession, type MockTestRow } from '@/services/mockApi';
 import { apiError } from '@/services/superApi';
 
-/** Creates or edits one exam day: test, start, number of CD computers, price, result date. */
+/** Creates or edits one exam day: start, number of CD computers, price, result date. Tests are drawn per candidate at the start. */
 export function SessionDialog({ open, session, onClose, onSaved }: { open: boolean; session: MockSession | null; onClose: () => void; onSaved: (id: number) => void }) {
   const started = !!session?.started_at;
   const [tests, setTests] = useState<MockTestRow[]>([]);
   const [f, setF] = useState(() => ({
-    test_id: session?.test_id ?? 0,
     title: session?.title ?? '',
     starts_at: toLocalInput(session?.starts_at),
     seats: session?.seats ?? 20,
@@ -29,17 +28,14 @@ export function SessionDialog({ open, session, onClose, onSaved }: { open: boole
 
   useEffect(() => {
     if (!open) return;
-    mockApi.tests().then((t) => {
-      setTests(t);
-      setF((x) => (x.test_id ? x : { ...x, test_id: t.find((y) => y.ready)?.id ?? 0 }));
-    }, () => {});
+    mockApi.tests().then(setTests, () => {});
   }, [open]);
 
   const save = async () => {
     setBusy(true);
     try {
       const body = {
-        ...(started ? {} : { test_id: f.test_id, title: f.title.trim(), starts_at: fromLocalInput(f.starts_at) ?? undefined, seats: f.seats, outsiders: f.outsiders }),
+        ...(started ? {} : { title: f.title.trim(), starts_at: fromLocalInput(f.starts_at) ?? undefined, seats: f.seats, outsiders: f.outsiders }),
         price: f.price,
         is_active: f.is_active,
         results_at: fromLocalInput(f.results_at),
@@ -63,16 +59,19 @@ export function SessionDialog({ open, session, onClose, onSaved }: { open: boole
           <DialogDescription>Nomzodlar shu kun va vaqtga yoziladi. Imtihonni siz boshlaysiz: barcha kompyuterlarda bir vaqtda boshlanadi.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="ms-test">Test</Label>
-            <select id="ms-test" disabled={started} value={f.test_id} onChange={(e) => setF({ ...f, test_id: Number(e.target.value) })} className="h-10 w-full rounded-[12px] border border-[var(--border-strong)] bg-[var(--card)] px-3 text-[14px] disabled:opacity-60">
-              <option value={0} disabled>Testni tanlang</option>
-              {tests.map((t) => (
-                <option key={t.id} value={t.id} disabled={!t.ready}>
-                  {t.title}{t.shared ? ' · umumiy' : ''}{t.ready ? '' : ' (to‘liq emas)'}
-                </option>
-              ))}
-            </select>
+          <div className="flex gap-3 rounded-[12px] border border-[var(--border)] bg-[var(--muted)] p-3 sm:col-span-2">
+            <Shuffle className="mt-0.5 size-4 shrink-0 text-[var(--faint)]" aria-hidden />
+            <div className="space-y-0.5 text-[13px] leading-5">
+              <p className="font-semibold">Test oldindan tanlanmaydi</p>
+              <p className="text-[var(--faint)]">
+                Imtihon boshlanganda har bir nomzodga bazadagi tayyor testlardan biri tasodifiy tushadi; avval ishlagan testi iloji boricha tushmaydi.
+                {' '}
+                {tests.length ? (
+                  <span className="tabular-nums">Tayyor testlar: {tests.filter((t) => t.ready).length} ta.</span>
+                ) : null}
+              </p>
+              {session?.test_id && session.test_title ? <p className="text-[var(--faint)]">Bu mockka avval biriktirilgan test: {session.test_title}</p> : null}
+            </div>
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="ms-title">Nomi</Label>
@@ -105,7 +104,7 @@ export function SessionDialog({ open, session, onClose, onSaved }: { open: boole
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Bekor qilish</Button>
-          <Button onClick={save} disabled={busy || (!started && (!f.test_id || !f.starts_at))}>{busy ? <Loader2 className="animate-spin" /> : <Check />} Saqlash</Button>
+          <Button onClick={save} disabled={busy || (!started && !f.starts_at)}>{busy ? <Loader2 className="animate-spin" /> : <Check />} Saqlash</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

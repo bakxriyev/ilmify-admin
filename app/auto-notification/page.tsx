@@ -17,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import toast from 'react-hot-toast';
 import Layout from '@/components/Layout';
+import { PageLoader } from '@/components/kit';
 import { autoNotificationApi } from '../../services/autoNotificationApi';
 import { smsApi } from '@/services/smsApi';
 
@@ -148,9 +149,7 @@ export default function AutoNotificationPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-      </div>
+      <PageLoader />
     );
   }
 

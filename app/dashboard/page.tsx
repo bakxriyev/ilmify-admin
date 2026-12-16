@@ -23,6 +23,10 @@ import {
   type StudentAttendance, type Activity,
 } from '@/services/dashboard';
 import { readAdmin } from '@/components/shell/useShellData';
+import { useBranch, switchBranch } from '@/lib/branch';
+import { branchesApi, type BranchSummaryRow } from '@/services/branchesApi';
+import { PageLoader } from '@/components/kit';
+import { Building2, Layers } from 'lucide-react';
 
 /* Chart palettes per theme: SVG attributes cannot read CSS variables reliably. */
 const PALETTE = {
@@ -66,6 +70,7 @@ export default function DashboardPage() {
   const [monthly, setMonthly] = useState<ChartData | null>(null);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [admin, setAdmin] = useState<ReturnType<typeof readAdmin>>(null);
+  const branch = useBranch();
 
   useEffect(() => setAdmin(readAdmin()), []);
 
@@ -106,7 +111,9 @@ export default function DashboardPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  const today = new Date().toLocaleDateString('uz-UZ', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  // Formatted on the client only: the server's locale data differs and would break hydration.
+  const [today, setToday] = useState('');
+  useEffect(() => setToday(new Date().toLocaleDateString('uz-UZ', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })), []);
   const firstName = admin?.full_name?.split(' ')[0];
   const center = admin?.center;
 
@@ -122,6 +129,12 @@ export default function DashboardPage() {
             </h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-[var(--muted-foreground)]">
               <span className="inline-flex items-center gap-1.5 capitalize"><CalendarDays className="size-4" strokeWidth={1.8} />{today}</span>
+              {branch.loaded && branch.multi && (
+                <span className="inline-flex items-center gap-1.5 font-medium text-[var(--foreground)]">
+                  {branch.isAll ? <Layers className="size-4" strokeWidth={1.8} /> : <Building2 className="size-4" strokeWidth={1.8} />}
+                  {branch.isAll ? `Barcha filiallar · ${branch.branches.length} ta` : branch.current?.name}
+                </span>
+              )}
               {center?.balance != null && (
                 <span className="inline-flex items-center gap-1.5">
                   <Wallet className="size-4" strokeWidth={1.8} />
@@ -137,12 +150,14 @@ export default function DashboardPage() {
         </div>
 
         {loading && !stats ? (
-          <DashboardSkeleton />
+          <PageLoader label="Dashboard tayyorlanmoqda" inline />
         ) : !stats ? (
           <ErrorState message={error} onRetry={load} loading={loading} />
         ) : (
           <div className="space-y-4">
             <KpiStrip stats={stats} P={P} />
+
+            {branch.isAll && branch.multi && <BranchBreakdown />}
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
               <Panel className="lg:col-span-2" title="O'quvchilar o'sishi" note="Oylar kesimida yangi qo'shilganlar va jami soni">
@@ -241,6 +256,94 @@ export default function DashboardPage() {
 }
 
 /* -------------------------------------------------------------------------- */
+
+const MONTHS_UZ = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+
+/** "Barchasi": every branch side by side, one tap to open any of them. */
+function BranchBreakdown() {
+  const [rows, setRows] = useState<BranchSummaryRow[] | null>(null);
+  const [month, setMonth] = useState(new Date().getMonth() + 1);
+  useEffect(() => {
+    branchesApi
+      .summary()
+      .then((r) => {
+        setRows(r.branches.map((x) => ({ ...x, id: Number(x.id) })));
+        setMonth(r.month);
+      })
+      .catch(() => setRows([]));
+  }, []);
+  if (rows && rows.length === 0) return null;
+  const maxRevenue = Math.max(1, ...(rows || []).map((r) => r.revenue));
+  const total = (rows || []).reduce(
+    (t, r) => ({ s: t.s + r.active_students, t: t.t + r.teachers, g: t.g + r.groups, rev: t.rev + r.revenue }),
+    { s: 0, t: 0, g: 0, rev: 0 },
+  );
+  return (
+    <Panel title="Filiallar kesimida" note={`Faol oʻquvchilar, guruhlar va ${MONTHS_UZ[month - 1].toLowerCase()} tushumi`} action={<PanelLink href="/branches">Filiallar</PanelLink>}>
+      {!rows ? (
+        <div className="space-y-2">{[0, 1].map((i) => <Skeleton key={i} className="h-14 rounded-[14px]" />)}</div>
+      ) : (
+        <div className="-mx-1 overflow-x-auto">
+          <table className="w-full min-w-[620px] text-[13.5px]">
+            <thead>
+              <tr className="text-left text-[12px] font-medium text-[var(--faint)]">
+                <th className="px-2 pb-2 font-medium">Filial</th>
+                <th className="px-2 pb-2 text-right font-medium">Oʻquvchi</th>
+                <th className="px-2 pb-2 text-right font-medium">Oʻqituvchi</th>
+                <th className="px-2 pb-2 text-right font-medium">Guruh</th>
+                <th className="w-[38%] px-2 pb-2 font-medium">Tushum</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr
+                  key={r.id}
+                  onClick={() => switchBranch(r.id)}
+                  className="cursor-pointer border-t border-[var(--border)] transition-colors hover:bg-[color-mix(in_oklab,var(--accent)_4%,transparent)]"
+                  title={`${r.name} filialiga oʻtish`}
+                >
+                  <td className="px-2 py-2.5">
+                    <span className="flex items-center gap-2.5">
+                      <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-[var(--accent-soft)] text-[var(--accent)]">
+                        <Building2 className="size-4" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold">{r.name}</span>
+                        {r.is_main && <span className="block text-[11.5px] text-[var(--faint)]">asosiy filial</span>}
+                      </span>
+                    </span>
+                  </td>
+                  <td className="tabular px-2 py-2.5 text-right font-semibold">{fmt(r.active_students)}</td>
+                  <td className="tabular px-2 py-2.5 text-right">{fmt(r.teachers)}</td>
+                  <td className="tabular px-2 py-2.5 text-right">{fmt(r.groups)}</td>
+                  <td className="px-2 py-2.5">
+                    <div className="flex items-center gap-3">
+                      <div className="h-[6px] flex-1 overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--foreground)_8%,transparent)]">
+                        <div className="h-full rounded-full bg-[var(--ok)] transition-[width] duration-700 ease-out" style={{ width: `${(r.revenue / maxRevenue) * 100}%` }} />
+                      </div>
+                      <span className="tabular w-[118px] shrink-0 text-right font-semibold">
+                        {fmt(r.revenue)} <span className="text-[11.5px] font-normal text-[var(--faint)]">soʻm</span>
+                      </span>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              <tr className="border-t border-[var(--border-strong)] text-[var(--foreground)]">
+                <td className="px-2 pt-2.5 font-semibold">Jami</td>
+                <td className="tabular px-2 pt-2.5 text-right font-semibold">{fmt(total.s)}</td>
+                <td className="tabular px-2 pt-2.5 text-right font-semibold">{fmt(total.t)}</td>
+                <td className="tabular px-2 pt-2.5 text-right font-semibold">{fmt(total.g)}</td>
+                <td className="tabular px-2 pt-2.5 text-right font-semibold">
+                  {fmt(total.rev)} <span className="text-[11.5px] font-normal text-[var(--faint)]">soʻm</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
+  );
+}
 
 function Panel({
   title, note, action, className, children,
@@ -499,18 +602,3 @@ function ErrorState({ message, onRetry, loading }: { message: string | null; onR
   );
 }
 
-function DashboardSkeleton() {
-  return (
-    <div className="space-y-4" aria-busy="true" aria-label="Yuklanmoqda">
-      <Skeleton className="h-[120px] w-full rounded-[22px]" />
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Skeleton className="h-[340px] rounded-[22px] lg:col-span-2" />
-        <Skeleton className="h-[340px] rounded-[22px]" />
-      </div>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Skeleton className="h-[340px] rounded-[22px] lg:col-span-2" />
-        <Skeleton className="h-[340px] rounded-[22px]" />
-      </div>
-    </div>
-  );
-}

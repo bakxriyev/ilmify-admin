@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Layout from '@/components/Layout';
+import { PageLoader } from '@/components/kit';
 import {
   Building2, Plus, Search, RefreshCw, Edit, Trash2, X, Loader2,
   Users, DoorOpen, ChevronLeft, ChevronRight,
@@ -32,6 +33,7 @@ import {
 import { debounce } from 'lodash';
 import { roomsApi, type Room } from '@/services/roomsApi';
 import toast from 'react-hot-toast';
+import { BranchField } from '@/components/shell/BranchField';
 
 export default function RoomsPage() {
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -52,6 +54,7 @@ export default function RoomsPage() {
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
   const [formName, setFormName] = useState('');
   const [formCapacity, setFormCapacity] = useState('');
+  const [formBranch, setFormBranch] = useState<number | null>(null);
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -98,6 +101,7 @@ export default function RoomsPage() {
     setEditingRoom(null);
     setFormName('');
     setFormCapacity('');
+    setFormBranch(null);
     setFormError('');
     setShowFormModal(true);
   };
@@ -107,6 +111,7 @@ export default function RoomsPage() {
     setEditingRoom(room);
     setFormName(room.name);
     setFormCapacity(String(room.capacity));
+    setFormBranch((room as any).branch_id ? Number((room as any).branch_id) : null);
     setFormError('');
     setShowFormModal(true);
   };
@@ -126,10 +131,10 @@ export default function RoomsPage() {
       setFormSubmitting(true);
       setFormError('');
       if (editingRoom) {
-        await roomsApi.update(editingRoom.id, { name: formName.trim(), capacity });
+        await roomsApi.update(editingRoom.id, { name: formName.trim(), capacity, ...(formBranch ? { branch_id: formBranch } : {}) } as any);
         toast.success('Xona tahrirlandi');
       } else {
-        await roomsApi.create({ name: formName.trim(), capacity });
+        await roomsApi.create({ name: formName.trim(), capacity, ...(formBranch ? { branch_id: formBranch } : {}) } as any);
         toast.success('Xona qo‘shildi');
       }
       setShowFormModal(false);
@@ -166,9 +171,7 @@ export default function RoomsPage() {
   if (loading) {
     return (
       <Layout>
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-        </div>
+        <PageLoader />
       </Layout>
     );
   }
@@ -526,6 +529,7 @@ export default function RoomsPage() {
           </DialogHeader>
 
           <div className="space-y-4 py-4">
+            <BranchField value={formBranch} onChange={setFormBranch} autoDefault={!editingRoom} />
             <div className="space-y-2">
               <Label htmlFor="room-name" className="text-gray-700 dark:text-gray-300">
                 Xona nomi

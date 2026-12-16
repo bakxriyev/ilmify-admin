@@ -23,6 +23,7 @@ import { teachersApi, type Teacher } from '@/services/teachersApi';
 import { roomsApi, type Room } from '@/services/roomsApi';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import toast from 'react-hot-toast';
+import { BranchField } from '@/components/shell/BranchField';
 
 export default function EditGroupPage() {
   const params = useParams();
@@ -39,6 +40,8 @@ export default function EditGroupPage() {
     room_id: '',
   });
   const [submitting, setSubmitting] = useState(false);
+  const [branchId, setBranchId] = useState<number | null>(null);
+  const [moveStudents, setMoveStudents] = useState(true);
 
   const [mainTeachers, setMainTeachers] = useState<Teacher[]>([]);
   const [supportTeachers, setSupportTeachers] = useState<Teacher[]>([]);
@@ -77,6 +80,7 @@ export default function EditGroupPage() {
         ]);
 
         setGroup(groupData);
+        setBranchId((groupData as any).branch_id ? Number((groupData as any).branch_id) : null);
         setFormData({
           name: groupData.name,
           teacher_id: String(groupData.teacher_id),
@@ -139,10 +143,15 @@ export default function EditGroupPage() {
       }
       payload.room_id = formData.room_id ? Number(formData.room_id) : null;
       payload.monthly_price = priceText ? Number(priceText) : undefined;
+      const moved = !!branchId && Number((group as any)?.branch_id) !== branchId;
+      if (moved) {
+        payload.branch_id = branchId;
+        payload.move_students = moveStudents;
+      }
 
       await groupsApi.update(groupId, payload);
-      toast.success('Guruh muvaffaqiyatli yangilandi!');
-      router.push(`/groups/${groupId}`);
+      toast.success(moved ? 'Guruh boshqa filialga oʻtkazildi' : 'Guruh muvaffaqiyatli yangilandi!');
+      router.push(moved ? '/groups' : `/groups/${groupId}`);
     } catch (err: any) {
       toast.error(err.message || 'Guruhni yangilashda xatolik');
     } finally {
@@ -273,6 +282,18 @@ export default function EditGroupPage() {
                         Asosiy ma'lumotlar
                       </h2>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div className="md:col-span-2 space-y-2">
+                          <BranchField value={branchId} onChange={setBranchId} autoDefault={false} />
+                          {branchId && group && Number((group as any).branch_id) !== branchId && (
+                            <label className="flex cursor-pointer items-start gap-2.5 rounded-[12px] bg-[var(--accent-soft)] px-3 py-2.5 text-[13px] text-[var(--foreground)]">
+                              <input type="checkbox" checked={moveStudents} onChange={(e) => setMoveStudents(e.target.checked)} className="mt-0.5 size-4 accent-[var(--accent)]" />
+                              <span>
+                                Guruhdagi oʻquvchilarni ham shu filialga oʻtkazish
+                                <span className="block text-[12px] text-[var(--muted-foreground)]">Toʻlovlar guruh bilan birga oʻtadi.</span>
+                              </span>
+                            </label>
+                          )}
+                        </div>
                         <div className="space-y-2">
                           <Label htmlFor="name" className="text-gray-900 font-medium text-sm flex items-center gap-1">
                             Guruh nomi <span className="text-red-500">*</span>

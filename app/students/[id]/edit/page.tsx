@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Layout from '@/components/Layout';
+import { BranchField } from '@/components/shell/BranchField';
 import { ArrowLeft, Loader2, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -19,6 +20,7 @@ export default function EditStudentPage() {
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [branchId, setBranchId] = useState<number | null>(null);
 
   useEffect(() => {
     const fetchStudent = async () => {
@@ -26,6 +28,7 @@ export default function EditStudentPage() {
         setLoading(true);
         const data = await studentsApi.getById(id);
         setStudent(data);
+        setBranchId((data as any)?.branch_id ? Number((data as any).branch_id) : null);
       } catch (err: any) {
         setError(err.message || 'Student maʼlumotlarini yuklashda xatolik');
       } finally {
@@ -48,6 +51,7 @@ export default function EditStudentPage() {
         fd.append('phone_number', data.phone_number);
         if (data.password) fd.append('password', data.password);
         if (data.group_id) fd.append('group_id', String(data.group_id));
+        if (branchId) fd.append('branch_id', String(branchId));
         await studentsApi.update(id, fd);
       } else {
         const payload: Record<string, any> = {
@@ -57,9 +61,12 @@ export default function EditStudentPage() {
         };
         if (data.password) payload.password = data.password;
         if (data.group_id) payload.group_id = Number(data.group_id);
+        if (branchId) payload.branch_id = branchId;
         await studentsApi.update(id, payload);
       }
-      router.push(`/students/${id}`);
+      const moved = branchId && Number(student?.branch_id) !== branchId;
+      // Moved out of the branch being viewed: its card is no longer visible here, go to the list.
+      router.push(moved ? '/students' : `/students/${id}`);
     } catch (err: any) {
       setError(err.message || 'Studentni yangilashda xatolik');
     } finally {
@@ -117,6 +124,13 @@ export default function EditStudentPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
+              <BranchField
+                value={branchId}
+                onChange={setBranchId}
+                autoDefault={false}
+                hint="Boshqa filialga oʻtkazsangiz, oʻquvchi oʻsha filial roʻyxatiga oʻtadi."
+                className="mb-5"
+              />
               <StudentForm
                 initialData={{
                   first_name: student.first_name,

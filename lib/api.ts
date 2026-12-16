@@ -2,6 +2,7 @@ import axios from 'axios';
 import { setLastActivity } from './activityTracker';
 import { logoutAndRedirect, tryRefreshToken } from './tokenUtils';
 import { clearSession, getSession, isSuperPath } from './session';
+import { branchHeader, resetBranch } from './branch';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.ilmify-edu.uz';
 // const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
@@ -47,6 +48,9 @@ api.interceptors.request.use(
           const teacherData = JSON.parse(localStorage.getItem('teacher') || '{}');
           if (teacherData.center_id) config.headers['x-center-id'] = teacherData.center_id;
         } catch {}
+        // Branch (filial) the admin is looking at; none = the whole center.
+        const branch = branchHeader();
+        if (branch && config.headers['x-branch-id'] === undefined) config.headers['x-branch-id'] = branch;
       }
     }
     return config;
@@ -58,7 +62,8 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const status = error.response?.status;
-    const msg = error.response?.data?.message || '';
+    const rawMsg = error.response?.data?.message;
+    const msg: string = typeof rawMsg === 'string' ? rawMsg : Array.isArray(rawMsg) ? rawMsg.join(', ') : '';
     const originalRequest = error.config;
 
     if (status === 403 && msg === 'MARKAZ_BLOKLANGAN') {
@@ -68,6 +73,16 @@ api.interceptors.response.use(
         window.location.href = isSuperAdmin ? '/super-admin/login' : '/login';
       }
       return Promise.reject(error);
+    }
+
+    // The stored branch was deleted or belongs elsewhere: fall back to the whole center once.
+    if (status === 403 && msg === 'FILIAL_TOPILMADI' && !originalRequest?._branchRetry) {
+      resetBranch();
+      if (originalRequest) {
+        originalRequest._branchRetry = true;
+        delete originalRequest.headers?.['x-branch-id'];
+        return api(originalRequest);
+      }
     }
 
     if (status === 403 && msg.includes('Talabalar soni chegarasiga yetdingiz iltimos biz bilan boglaning')) {

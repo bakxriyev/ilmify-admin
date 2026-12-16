@@ -48,11 +48,29 @@ import {
 } from '@/components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Progress } from '@/components/ui/progress';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import {
+  PageShell, PageHeader, Stats, Panel, PanelBar, PanelTitle, SearchField, IconButton,
+  Chip, Avatar, Person, Meta, EmptyState, TableSkeleton, PageLoader, Pager, formatDateShort,
+} from '@/components/kit';
 import { debounce } from 'lodash';
 import { parentsApi, type Parent, type ParentStudent } from '../../services/parentsApi';
 import { studentsApi, type Student } from '../../services/studentApi';
 import toast from 'react-hot-toast';
+
+/** The children endpoint returns students directly; older shapes wrap them in `student`. */
+type Kid = { id: string; first_name: string; last_name: string; phone_number?: string; age?: number; group?: { name: string } | null };
+function kidOf(pc: ParentStudent): Kid {
+  const raw = pc as unknown as Record<string, unknown>;
+  if (pc.student) return { ...pc.student, id: String(pc.student.id ?? pc.student_id) };
+  return {
+    id: String(pc.student_id ?? raw.id),
+    first_name: String(raw.first_name ?? ''),
+    last_name: String(raw.last_name ?? ''),
+    phone_number: raw.phone_number as string | undefined,
+    age: raw.age as number | undefined,
+    group: (raw.group as Kid['group']) ?? null,
+  };
+}
 
 export default function ParentsPage() {
   const router = useRouter();
@@ -212,7 +230,7 @@ export default function ParentsPage() {
     } catch {
       try {
         const response = await studentsApi.getAll({ limit: 50 });
-        const existingIds = childrenData[parent.id]?.map((c) => Number(c.student_id)) || [];
+        const existingIds = childrenData[parent.id]?.map((c) => Number(kidOf(c).id)) || [];
         setAvailableStudents((response.data || []).filter((s) => !existingIds.includes(Number(s.id))));
       } catch {
         setAvailableStudents([]);
@@ -275,321 +293,212 @@ export default function ParentsPage() {
     return `${first[0] || ''}${last[0] || ''}`.toUpperCase();
   };
 
+  const unlinkedOnPage = parents.filter((p) => getChildrenCount(p.id) === 0).length;
+  const from = total === 0 ? 0 : (page - 1) * limit + 1;
+  const to = Math.min(page * limit, total);
+  const parentPhoto = (p: Parent) => (p.photo ? `${process.env.NEXT_PUBLIC_BACKEND_URL}/uploads/parents/${p.photo}` : null);
+
+  const kidsCell = (parent: Parent) => {
+    const kids = childrenData[parent.id] || [];
+    if (kids.length === 0) return <Chip tone="warn" dot>Bogʻlanmagan</Chip>;
+    return (
+      <div className="flex min-w-0 items-center gap-2">
+        <div className="flex -space-x-2">
+          {kids.slice(0, 3).map(kidOf).map((k) => (
+            <span key={k.id} className="rounded-full ring-2 ring-[var(--card)]">
+              <Avatar first={k.first_name} last={k.last_name} seed={k.id} size={26} />
+            </span>
+          ))}
+        </div>
+        <span className="truncate text-[13px] text-[var(--muted-foreground)]">
+          {kids.length === 1
+            ? `${kidOf(kids[0]).first_name} ${kidOf(kids[0]).last_name}`.trim() || '1 ta farzand'
+            : `${kids.length} ta farzand`}
+        </span>
+      </div>
+    );
+  };
+
+  const parentMenu = (parent: Parent) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" aria-label="Amallar" className="kit-icon-btn grid size-8 place-items-center rounded-[10px] text-[var(--muted-foreground)] [&_svg]:size-4">
+          <MoreVertical />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-[190px]">
+        <DropdownMenuItem onClick={() => handleViewChildren(parent)}>
+          <Eye className="mr-2 h-4 w-4" /> Farzandlarini koʻrish
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => handleOpenLinkModal(parent)}>
+          <Link2 className="mr-2 h-4 w-4" /> Student bogʻlash
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
   if (loading) {
     return (
       <Layout>
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-        </div>
+        <PageLoader />
       </Layout>
     );
   }
 
   return (
     <Layout>
-      <div className="w-full min-h-[calc(100vh-80px)] bg-gradient-to-br from-gray-50 to-white dark:from-gray-950 dark:to-gray-900">
-        <div className="w-full h-full p-4 md:p-6 lg:p-8">
-          <div className="space-y-4 w-full">
-            {/* Simple Header */}
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-              <div>
-                <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-                  <Heart className="h-5 w-5 text-pink-600" />
-                  Ota-onalar
-                  <Badge className="bg-pink-100 text-pink-700 text-xs ml-1">{parents.length} ta</Badge>
-                </h1>
-              </div>
-              <div className="flex gap-2">
-                <Button variant="outline" size="sm" onClick={fetchParents} className="text-xs">
-                  <RefreshCw className="h-3.5 w-3.5 mr-1" /> Yangilash
-                </Button>
-                <Button size="sm" onClick={() => setShowAddModal(true)} className="text-xs bg-pink-600 hover:bg-pink-700 text-white">
-                  <UserPlus className="h-3.5 w-3.5 mr-1" /> Yangi Parent
-                </Button>
-              </div>
-            </div>
+      <div className="w-full">
+        <PageShell>
+          <PageHeader
+            title="Ota-onalar"
+            count={total}
+            actions={
+              <Button size="sm" onClick={() => setShowAddModal(true)}>
+                <UserPlus /> Yangi ota-ona
+              </Button>
+            }
+          />
 
-            {/* Compact Stats */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="bg-pink-50 rounded-lg p-3 flex items-center gap-2">
-                <div className="p-1.5 bg-pink-100 rounded"><Heart className="h-4 w-4 text-pink-600" /></div>
-                <div><p className="text-xs text-gray-500">Jami</p><p className="text-sm font-bold text-gray-900">{parents.length}</p></div>
-              </div>
-              <div className="bg-green-50 rounded-lg p-3 flex items-center gap-2">
-                <div className="p-1.5 bg-green-100 rounded"><Link2 className="h-4 w-4 text-green-600" /></div>
-                <div><p className="text-xs text-gray-500">Bog'langan</p><p className="text-sm font-bold text-gray-900">{totalLinkedStudents}</p></div>
-              </div>
-              <div className="bg-blue-50 rounded-lg p-3 flex items-center gap-2">
-                <div className="p-1.5 bg-blue-100 rounded"><Users className="h-4 w-4 text-blue-600" /></div>
-                <div><p className="text-xs text-gray-500">O'rt. bog'lanish</p><p className="text-sm font-bold text-gray-900">{parents.length > 0 ? (totalLinkedStudents / parents.length).toFixed(1) : '0'}</p></div>
-              </div>
-              <div className="bg-purple-50 rounded-lg p-3 flex items-center gap-2">
-                <div className="p-1.5 bg-purple-100 rounded"><UserCircle className="h-4 w-4 text-purple-600" /></div>
-                <div><p className="text-xs text-gray-500">Bog'lanmagan</p><p className="text-sm font-bold text-gray-900">{parents.filter((p) => getChildrenCount(p.id) === 0).length}</p></div>
-              </div>
-            </div>
+          <Stats
+            items={[
+              { label: 'Jami', value: total, icon: Heart, tone: 'accent' },
+              { label: 'Bogʻlangan farzandlar', value: totalLinkedStudents, icon: Link2, tone: 'ok', hint: 'shu sahifada' },
+              {
+                label: 'Oʻrtacha farzand',
+                value: parents.length > 0 ? (totalLinkedStudents / parents.length).toFixed(1) : '0',
+                icon: Users,
+                tone: 'violet',
+              },
+              { label: 'Bogʻlanmagan', value: unlinkedOnPage, icon: UserCircle, tone: unlinkedOnPage ? 'warn' : 'neutral', hint: 'shu sahifada' },
+            ]}
+          />
 
-            {/* Parents Table Card */}
-            <Card className="border border-gray-200 shadow-sm">
-              <CardHeader className="pb-2 pt-3 px-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Heart className="h-4 w-4 text-pink-600" />
-                    <CardTitle className="text-sm font-medium text-gray-700">Ota-onalar</CardTitle>
-                    <CardDescription className="text-sm text-gray-500 ml-2">
-                      {(page - 1) * limit + 1}-{Math.min(page * limit, total)} / {total} ta
-                    </CardDescription>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div className="relative">
-                      <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-                      <Input
-                        ref={searchInputRef}
-                        placeholder="Ism, familiya yoki telefon..."
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        className="pl-9 h-9 w-64 border-gray-300 dark:border-gray-700 focus:border-pink-500 focus:ring-pink-500 dark:bg-gray-800 dark:text-white transition-all duration-300"
-                      />
-                    </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={fetchParents}
-                      disabled={tableLoading}
-                      className="border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-400 transition-all duration-300 hover:scale-105"
-                    >
-                      <RefreshCw className={`h-4 w-4 mr-1 ${tableLoading ? 'animate-spin' : ''}`} />
-                      Yangilash
-                    </Button>
-                  </div>
-                </div>
-              </CardHeader>
+          <Panel>
+            <PanelBar>
+              <PanelTitle title="Roʻyxat" meta={total ? `${from}–${to} / ${total}` : undefined} />
+              <SearchField
+                ref={searchInputRef}
+                value={searchTerm}
+                onChange={setSearchTerm}
+                placeholder="Ism, familiya yoki telefon"
+                className="order-last w-full sm:order-none sm:w-[300px]"
+              />
+              <IconButton label="Yangilash" onClick={() => fetchParents()} disabled={tableLoading}>
+                <RefreshCw className={tableLoading ? 'animate-spin' : ''} />
+              </IconButton>
+            </PanelBar>
 
-              <CardContent className="p-0 bg-white/50 dark:bg-gray-900/50 backdrop-blur-sm">
-                {tableLoading ? (
-                  <div className="flex flex-col items-center justify-center py-24">
-                    <div className="relative">
-                      <div className="w-16 h-16 rounded-full border-4 border-pink-200 border-t-pink-600 animate-spin"></div>
-                      <div className="absolute inset-4 bg-gradient-to-br from-pink-500 to-rose-600 rounded-full animate-pulse"></div>
-                    </div>
-                    <p className="mt-4 text-gray-600 dark:text-gray-400 text-lg">Parentlar yuklanmoqda...</p>
-                  </div>
-                ) : parents.length === 0 ? (
-                  <div className="text-center py-24 px-4">
-                    <div className="inline-block p-6 bg-gradient-to-br from-pink-100 to-rose-100 dark:from-pink-900/30 dark:to-rose-900/30 rounded-full mb-6">
-                      <Heart className="h-16 w-16 text-pink-600 dark:text-pink-400" />
-                    </div>
-                    <h3 className="text-2xl font-bold text-gray-800 dark:text-white mb-3">Parentlar topilmadi</h3>
-                    <p className="text-gray-500 dark:text-gray-400 text-lg mb-8 max-w-md mx-auto">
-                      {searchTerm ? `"${searchTerm}" bo'yicha hech narsa topilmadi` : 'Yangi parent qoʻshish bilan boshlang'}
-                    </p>
-                    <div className="flex gap-4 justify-center">
-                      {searchTerm && (
-                        <Button
-                          onClick={() => setSearchTerm('')}
-                          variant="outline"
-                          className="border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all duration-300"
-                        >
-                          Qidiruvni tozalash
-                        </Button>
-                      )}
-                      <Button
-                        onClick={() => setShowAddModal(true)}
-                        className="bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-700 hover:to-rose-700 text-white transition-all duration-300 hover:scale-105"
-                      >
-                        <UserPlus className="h-5 w-5 mr-2" />
-                        Yangi Parent
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <div>
-                    <div className="overflow-x-auto">
-                      <Table>
-                        <TableHeader className="bg-gray-50 dark:bg-gray-800/50">
-                          <TableRow>
-                            <TableHead className="w-16 text-gray-700 dark:text-gray-300">#</TableHead>
-                            <TableHead className="text-gray-700 dark:text-gray-300">Parent</TableHead>
-                            <TableHead className="text-gray-700 dark:text-gray-300">Telefon</TableHead>
-                            <TableHead className="text-gray-700 dark:text-gray-300">Parol</TableHead>
-                            <TableHead className="text-gray-700 dark:text-gray-300">Bolalar soni</TableHead>
-                            <TableHead className="text-gray-700 dark:text-gray-300">Qoʻshilgan sana</TableHead>
-                            <TableHead className="text-gray-700 dark:text-gray-300 text-right">Amallar</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {parents.map((parent, index) => (
-                            <TableRow
-                              key={parent.id}
-                              className="hover:bg-gradient-to-r hover:from-pink-50 hover:to-rose-50 dark:hover:from-pink-900/20 dark:hover:to-rose-900/20 transition-all duration-300 cursor-pointer group"
-                              onClick={() => handleViewChildren(parent)}
-                            >
-                              <TableCell className="font-medium text-gray-800 dark:text-gray-200">
-                                {(page - 1) * limit + index + 1}
-                              </TableCell>
-                              <TableCell>
-                                <div className="flex items-center gap-4">
-                                  <div className="relative">
-                                    <Avatar className="h-12 w-12 border-2 border-pink-200 dark:border-pink-800">
-                                      <AvatarImage src={parent.photo ? `${process.env.NEXT_PUBLIC_BACKEND_URL}/uploads/parents/${parent.photo}` : ''} />
-                                      <AvatarFallback className="bg-gradient-to-br from-pink-500 to-rose-600 text-white">
-                                        {getInitials(parent.first_name, parent.last_name)}
-                                      </AvatarFallback>
-                                    </Avatar>
-                                  </div>
-                                  <div>
-                                    <div className="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-                                      {parent.first_name} {parent.last_name}
-                                    </div>
-                                    <div className="text-xs text-gray-500 dark:text-gray-400 mt-1 flex items-center gap-2">
-                                      <span className="flex items-center gap-1">
-                                        <span className="w-1.5 h-1.5 bg-pink-500 rounded-full"></span>
-                                        ID: {parent.id}
-                                      </span>
-                                    </div>
-                                  </div>
-                                </div>
-                              </TableCell>
-                              <TableCell>
-                                <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
-                                  <Phone className="h-3 w-3 text-pink-500" />
-                                  <span>{formatPhone(parent.phone_number)}</span>
-                                </div>
-                              </TableCell>
-                              <TableCell>
-                                <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
-                                  <KeyRound className="h-3 w-3 text-amber-500" />
-                                  <span className="font-mono text-xs">{parent.password || '-'}</span>
-                                </div>
-                              </TableCell>
-                              <TableCell>
-                                <Badge className="bg-gradient-to-r from-pink-500 to-rose-600 text-white border-0 px-3 py-1">
-                                  <Users className="h-3 w-3 mr-1" />
-                                  {getChildrenCount(parent.id)} ta
-                                </Badge>
-                              </TableCell>
-                              <TableCell>
-                                <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-                                  <Calendar className="h-3 w-3" />
-                                  <span>{new Date(parent.created_at).toLocaleDateString('uz-UZ')}</span>
-                                </div>
-                              </TableCell>
-                              <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                                <div className="flex items-center justify-end gap-2">
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => handleViewChildren(parent)}
-                                    className="h-9 w-9 p-0 text-blue-600 hover:text-blue-700 hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-all duration-300 hover:scale-110 rounded-lg"
-                                    title="Bolalarni ko'rish"
-                                  >
-                                    <Eye className="h-4 w-4" />
-                                  </Button>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => handleOpenLinkModal(parent)}
-                                    className="h-9 w-9 p-0 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900/30 transition-all duration-300 hover:scale-110 rounded-lg"
-                                    title="Student bog'lash"
-                                  >
-                                    <Link2 className="h-4 w-4" />
-                                  </Button>
-                                  <DropdownMenu>
-                                    <DropdownMenuTrigger asChild>
-                                      <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-9 w-9 p-0 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all duration-300 hover:scale-110 rounded-lg"
-                                      >
-                                        <MoreVertical className="h-4 w-4" />
-                                      </Button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent
-                                      align="end"
-                                      className="bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 shadow-xl rounded-lg min-w-[160px]"
-                                    >
-                                      <DropdownMenuItem
-                                        onClick={() => handleViewChildren(parent)}
-                                        className="cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-900/30 transition-all duration-300"
-                                      >
-                                        <Eye className="h-4 w-4 mr-2 text-blue-600" />
-                                        Bolalarni koʻrish
-                                      </DropdownMenuItem>
-                                      <DropdownMenuItem
-                                        onClick={() => handleOpenLinkModal(parent)}
-                                        className="cursor-pointer hover:bg-emerald-50 dark:hover:bg-emerald-900/30 transition-all duration-300"
-                                      >
-                                        <Link2 className="h-4 w-4 mr-2 text-emerald-600" />
-                                        Student bogʻlash
-                                      </DropdownMenuItem>
-                                    </DropdownMenuContent>
-                                  </DropdownMenu>
-                                </div>
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </div>
-
-                    {/* Pagination */}
-                    {!tableLoading && totalPages > 1 && (
-                      <div className="flex items-center justify-between px-4 py-3 border-t border-gray-200 dark:border-gray-700">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm text-gray-500">Sahifada:</span>
-                          <select
-                            value={limit}
-                            onChange={(e) => { setLimit(Number(e.target.value)); setPage(1); }}
-                            className="text-sm border border-gray-300 dark:border-gray-700 rounded-lg px-2 py-1 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300"
-                          >
-                            <option value={10}>10</option>
-                            <option value={20}>20</option>
-                            <option value={50}>50</option>
-                            <option value={100}>100</option>
-                          </select>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setPage(p => Math.max(1, p - 1))}
-                            disabled={page <= 1}
-                            className="border-gray-300 dark:border-gray-700"
-                          >
-                            <ChevronLeft className="h-4 w-4" />
-                          </Button>
-                          <span className="text-sm text-gray-600 dark:text-gray-400 px-3">
-                            {page} / {totalPages}
-                          </span>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-                            disabled={page >= totalPages}
-                            className="border-gray-300 dark:border-gray-700"
-                          >
-                            <ChevronRight className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
+            {tableLoading && parents.length === 0 ? (
+              <TableSkeleton rows={8} cols={5} />
+            ) : parents.length === 0 ? (
+              <EmptyState
+                icon={Heart}
+                title="Ota-onalar topilmadi"
+                text={searchTerm ? `“${searchTerm}” boʻyicha hech kim topilmadi.` : 'Ota-onani qoʻshing va farzandiga bogʻlang: u ilovada davomat va toʻlovlarni koʻradi.'}
+              >
+                {searchTerm && (
+                  <Button variant="outline" size="sm" onClick={() => setSearchTerm('')}>
+                    Qidiruvni tozalash
+                  </Button>
                 )}
-              </CardContent>
-            </Card>
-          </div>
-        </div>
+                <Button size="sm" onClick={() => setShowAddModal(true)}>
+                  <UserPlus /> Yangi ota-ona
+                </Button>
+              </EmptyState>
+            ) : (
+              <div className={tableLoading ? 'pointer-events-none opacity-60 transition-opacity' : 'transition-opacity'}>
+                <div className="hidden overflow-x-auto md:block">
+                  <table className="kit-table">
+                    <thead>
+                      <tr>
+                        <th className="kit-idx">#</th>
+                        <th>Ota-ona</th>
+                        <th>Telefon</th>
+                        <th>Parol</th>
+                        <th>Farzandlari</th>
+                        <th>Qoʻshilgan</th>
+                        <th className="w-[96px]" aria-label="Amallar" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {parents.map((parent, index) => (
+                        <tr key={parent.id} data-clickable onClick={() => handleViewChildren(parent)}>
+                          <td className="kit-idx">{(page - 1) * limit + index + 1}</td>
+                          <td className="max-w-[260px]">
+                            <Person src={parentPhoto(parent)} first={parent.first_name} last={parent.last_name} seed={`p${parent.id}`} sub={`ID ${parent.id}`} />
+                          </td>
+                          <td>
+                            <Meta icon={Phone}>{formatPhone(parent.phone_number)}</Meta>
+                          </td>
+                          <td>
+                            <span className="font-mono text-[12.5px] text-[var(--muted-foreground)]">{parent.password || '—'}</span>
+                          </td>
+                          <td className="max-w-[240px]">{kidsCell(parent)}</td>
+                          <td className="whitespace-nowrap text-[var(--muted-foreground)]">{formatDateShort(parent.created_at)}</td>
+                          <td onClick={(e) => e.stopPropagation()}>
+                            <div className="flex items-center justify-end gap-0.5">
+                              <IconButton label="Student bogʻlash" tone="accent" onClick={() => handleOpenLinkModal(parent)}>
+                                <Link2 />
+                              </IconButton>
+                              {parentMenu(parent)}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="md:hidden">
+                  {parents.map((parent) => (
+                    <div key={parent.id} className="kit-row cursor-pointer" onClick={() => handleViewChildren(parent)}>
+                      <div className="flex items-start gap-3">
+                        <div className="min-w-0 flex-1">
+                          <Person
+                            src={parentPhoto(parent)}
+                            first={parent.first_name}
+                            last={parent.last_name}
+                            seed={`p${parent.id}`}
+                            size={40}
+                            sub={formatPhone(parent.phone_number)}
+                          />
+                        </div>
+                        <div onClick={(e) => e.stopPropagation()}>{parentMenu(parent)}</div>
+                      </div>
+                      <div className="mt-2.5 flex items-center justify-between gap-3 pl-[52px]">
+                        {kidsCell(parent)}
+                        {parent.password && <Meta icon={KeyRound} mono>{parent.password}</Meta>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <Pager
+                  page={page}
+                  totalPages={totalPages}
+                  onPage={(p) => setPage(Math.min(Math.max(1, p), totalPages))}
+                  summary={`${from}–${to} / ${total}`}
+                  limit={limit}
+                  onLimit={(n) => {
+                    setLimit(n);
+                    setPage(1);
+                  }}
+                />
+              </div>
+            )}
+          </Panel>
+        </PageShell>
 
         {/* Add Parent Modal */}
         <Dialog open={showAddModal} onOpenChange={setShowAddModal}>
-          <DialogContent className="bg-white dark:bg-gray-900 max-w-md rounded-2xl shadow-2xl border-0 p-0 overflow-hidden">
-            <div className="bg-gradient-to-r from-pink-600 to-rose-600 p-6 text-white">
+          <DialogContent className="max-w-md p-0 overflow-hidden">
+            <div className="px-6 pt-6 pb-1">
               <DialogHeader>
-                <DialogTitle className="text-2xl font-bold text-white flex items-center gap-2">
+                <DialogTitle className="flex items-center gap-2">
                   <UserPlus className="h-6 w-6" />
                   Yangi Parent Qoʻshish
                 </DialogTitle>
-                <DialogDescription className="text-white/90 text-lg">
+                <DialogDescription>
                   Parent maʼlumotlarini toʻldiring
                 </DialogDescription>
               </DialogHeader>
@@ -616,7 +525,7 @@ export default function ParentsPage() {
                   value={addForm.first_name}
                   onChange={(e) => setAddForm((prev) => ({ ...prev, first_name: e.target.value }))}
                   placeholder="Ism"
-                  className="border-gray-300 dark:border-gray-700 focus:border-pink-500 focus:ring-pink-500 dark:bg-gray-800 dark:text-white"
+                  className="border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
                 />
               </div>
               <div className="space-y-2">
@@ -628,7 +537,7 @@ export default function ParentsPage() {
                   value={addForm.last_name}
                   onChange={(e) => setAddForm((prev) => ({ ...prev, last_name: e.target.value }))}
                   placeholder="Familiya"
-                  className="border-gray-300 dark:border-gray-700 focus:border-pink-500 focus:ring-pink-500 dark:bg-gray-800 dark:text-white"
+                  className="border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
                 />
               </div>
               <div className="space-y-2">
@@ -640,7 +549,7 @@ export default function ParentsPage() {
                   value={addForm.phone_number}
                   onChange={(e) => setAddForm((prev) => ({ ...prev, phone_number: e.target.value }))}
                   placeholder="+998901234567"
-                  className="border-gray-300 dark:border-gray-700 focus:border-pink-500 focus:ring-pink-500 dark:bg-gray-800 dark:text-white"
+                  className="border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
                 />
               </div>
               <div className="space-y-2">
@@ -653,7 +562,7 @@ export default function ParentsPage() {
                   value={addForm.password}
                   onChange={(e) => setAddForm((prev) => ({ ...prev, password: e.target.value }))}
                   placeholder="Kamida 6 belgi"
-                  className="border-gray-300 dark:border-gray-700 focus:border-pink-500 focus:ring-pink-500 dark:bg-gray-800 dark:text-white"
+                  className="border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
                 />
               </div>
               <DialogFooter className="flex gap-3 pt-4">
@@ -665,14 +574,14 @@ export default function ParentsPage() {
                     setAddError(null);
                     setAddForm({ first_name: '', last_name: '', phone_number: '', password: '' });
                   }}
-                  className="flex-1 border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all duration-300"
+                  className="flex-1 "
                 >
                   Bekor qilish
                 </Button>
                 <Button
                   type="submit"
                   disabled={isAdding}
-                  className="flex-1 bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-700 hover:to-rose-700 text-white transition-all duration-300"
+                  className="flex-1 transition-all duration-300"
                 >
                   {isAdding ? (
                     <>
@@ -693,14 +602,14 @@ export default function ParentsPage() {
 
         {/* View Children Modal */}
         <Dialog open={showChildrenModal} onOpenChange={setShowChildrenModal}>
-          <DialogContent className="sm:max-w-[700px] max-h-[85vh] bg-white dark:bg-gray-900 rounded-2xl shadow-2xl border-0 p-0 overflow-hidden">
-            <div className="bg-gradient-to-r from-pink-600 to-rose-600 p-6 text-white">
+          <DialogContent className="sm:max-w-[700px] max-h-[85vh] p-0 overflow-hidden">
+            <div className="px-6 pt-6 pb-1">
               <DialogHeader>
-                <DialogTitle className="text-2xl font-bold text-white flex items-center gap-2">
+                <DialogTitle className="flex items-center gap-2">
                   <Users className="h-6 w-6" />
                   {selectedParent?.first_name} {selectedParent?.last_name} ning bolalari
                 </DialogTitle>
-                <DialogDescription className="text-white/90 text-lg">
+                <DialogDescription>
                   {parentChildren.length} ta student bogʻlangan
                 </DialogDescription>
               </DialogHeader>
@@ -708,12 +617,12 @@ export default function ParentsPage() {
             <div className="p-6 overflow-y-auto max-h-[50vh]">
               {loadingChildren ? (
                 <div className="flex items-center justify-center py-12">
-                  <Loader2 className="h-8 w-8 animate-spin text-pink-600" />
+                  <Loader2 className="h-6 w-6 animate-spin text-[var(--accent)]" />
                 </div>
               ) : parentChildren.length === 0 ? (
                 <div className="text-center py-12">
-                  <div className="inline-block p-4 bg-pink-50 dark:bg-pink-900/30 rounded-full mb-4">
-                    <Unlink className="h-10 w-10 text-pink-400" />
+                  <div className="kit-empty-mark mb-4 inline-grid size-14 place-items-center rounded-[18px] text-[var(--accent)]">
+                    <Unlink className="h-6 w-6" />
                   </div>
                   <p className="text-gray-500 dark:text-gray-400 text-lg">Hali student bogʻlanmagan</p>
                   <Button
@@ -721,7 +630,7 @@ export default function ParentsPage() {
                       setShowChildrenModal(false);
                       if (selectedParent) handleOpenLinkModal(selectedParent);
                     }}
-                    className="mt-4 bg-gradient-to-r from-pink-600 to-rose-600 hover:from-pink-700 hover:to-rose-700 text-white"
+                    className="mt-4"
                   >
                     <Link2 className="h-4 w-4 mr-2" />
                     Student bogʻlash
@@ -729,38 +638,31 @@ export default function ParentsPage() {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  {parentChildren.map((pc) => (
+                  {parentChildren.map((pc) => ({ pc, k: kidOf(pc) })).map(({ pc, k }) => (
                     <div
                       key={pc.id}
-                      className="flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-800/50 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-pink-50 dark:hover:bg-pink-900/20 transition-all duration-300 group"
+                      className="flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-800/50 rounded-xl border border-gray-200 dark:border-gray-700 hover:bg-[color-mix(in_oklab,var(--foreground)_3%,transparent)] transition-all duration-300 group"
                     >
                       <div className="flex items-center gap-4">
-                        <Avatar className="h-10 w-10 border-2 border-pink-200 dark:border-pink-800">
-                          <AvatarFallback className="bg-gradient-to-br from-pink-500 to-rose-600 text-white text-sm">
-                            {pc.student ? getInitials(pc.student.first_name, pc.student.last_name) : '?'}
-                          </AvatarFallback>
-                        </Avatar>
+                        <Avatar first={k.first_name} last={k.last_name} seed={k.id} size={40} />
                         <div>
                           <p className="font-semibold text-gray-900 dark:text-white">
-                            {pc.student ? `${pc.student.first_name} ${pc.student.last_name}` : `Student #${pc.student_id}`}
+                            {`${k.first_name} ${k.last_name}`.trim() || `Student #${k.id}`}
                           </p>
-                          {pc.student && (
+                          {k && (
                             <div className="flex items-center gap-3 text-sm text-gray-500 dark:text-gray-400 mt-1">
                               <span className="flex items-center gap-1">
                                 <Phone className="h-3 w-3" />
-                                {formatPhone(pc.student.phone_number)}
+                                {formatPhone(k.phone_number || '')}
                               </span>
-                              {pc.student.age && (
+                              {!!k.age && (
                                 <span className="flex items-center gap-1">
                                   <Calendar className="h-3 w-3" />
-                                  {pc.student.age} yosh
+                                  {k.age} yosh
                                 </span>
                               )}
-                              {pc.student.group && (
-                                <Badge className="bg-gradient-to-r from-emerald-500 to-teal-600 text-white border-0 px-2 py-0.5 text-xs">
-                                  <Building className="h-3 w-3 mr-1" />
-                                  {pc.student.group.name}
-                                </Badge>
+                              {k.group && (
+                                <Chip tone="accent">{k.group.name}</Chip>
                               )}
                             </div>
                           )}
@@ -771,12 +673,12 @@ export default function ParentsPage() {
                         size="sm"
                         onClick={() =>
                           handleOpenUnlinkModal(
-                            Number(pc.parent_id),
-                            Number(pc.student_id),
-                            pc.student ? `${pc.student.first_name} ${pc.student.last_name}` : `Student #${pc.student_id}`
+                            Number(selectedParent?.id ?? pc.parent_id),
+                            Number(k.id),
+                            `${k.first_name} ${k.last_name}`.trim() || `Student #${k.id}`
                           )
                         }
-                        className="text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/30 transition-all duration-300 opacity-0 group-hover:opacity-100"
+                        className="text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-900/30"
                         title="Bogʻlashni uzish"
                       >
                         <Unlink className="h-4 w-4 mr-1" />
@@ -796,7 +698,7 @@ export default function ParentsPage() {
                       setShowChildrenModal(false);
                       handleOpenLinkModal(selectedParent);
                     }}
-                    className="border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all duration-300"
+                   
                   >
                     <Link2 className="h-4 w-4 mr-2" />
                     Student bogʻlash
@@ -805,7 +707,7 @@ export default function ParentsPage() {
                 <Button
                   variant="outline"
                   onClick={() => setShowChildrenModal(false)}
-                  className="ml-auto border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all duration-300"
+                  className="ml-auto "
                 >
                   Yopish
                 </Button>
@@ -816,14 +718,14 @@ export default function ParentsPage() {
 
         {/* Link Student Modal */}
         <Dialog open={showLinkModal} onOpenChange={setShowLinkModal}>
-          <DialogContent className="bg-white dark:bg-gray-900 max-w-md rounded-2xl shadow-2xl border-0 p-0 overflow-hidden">
-            <div className="bg-gradient-to-r from-emerald-600 to-teal-600 p-6 text-white">
+          <DialogContent className="max-w-md p-0 overflow-hidden">
+            <div className="px-6 pt-6 pb-1">
               <DialogHeader>
-                <DialogTitle className="text-2xl font-bold text-white flex items-center gap-2">
+                <DialogTitle className="flex items-center gap-2">
                   <Link2 className="h-6 w-6" />
                   Student bogʻlash
                 </DialogTitle>
-                <DialogDescription className="text-white/90 text-lg">
+                <DialogDescription>
                   {selectedParent?.first_name} {selectedParent?.last_name} ga student bogʻlash
                 </DialogDescription>
               </DialogHeader>
@@ -842,16 +744,12 @@ export default function ParentsPage() {
                         key={student.id}
                         className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-all duration-300 ${
                           selectedStudentId === student.id
-                            ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-900/30 dark:border-emerald-600'
-                            : 'border-gray-200 dark:border-gray-700 hover:border-emerald-300 dark:hover:border-emerald-700 hover:bg-gray-50 dark:hover:bg-gray-800/50'
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                            : 'border-[var(--border)] hover:border-[var(--border-strong)] hover:bg-[color-mix(in_oklab,var(--foreground)_3%,transparent)]'
                         }`}
                         onClick={() => setSelectedStudentId(student.id)}
                       >
-                        <Avatar className="h-10 w-10 border-2 border-gray-200 dark:border-gray-700">
-                          <AvatarFallback className="bg-gradient-to-br from-blue-500 to-indigo-600 text-white text-sm">
-                            {getInitials(student.first_name, student.last_name)}
-                          </AvatarFallback>
-                        </Avatar>
+                        <Avatar first={student.first_name} last={student.last_name} seed={student.id} size={40} />
                         <div className="flex-1 min-w-0">
                           <p className="font-medium text-gray-900 dark:text-white truncate">
                             {student.first_name} {student.last_name}
@@ -871,7 +769,7 @@ export default function ParentsPage() {
                         <div
                           className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
                             selectedStudentId === student.id
-                              ? 'bg-emerald-500 border-emerald-500'
+                              ? 'bg-[var(--accent)] border-[var(--accent)]'
                               : 'border-gray-300 dark:border-gray-600'
                           }`}
                         >
@@ -891,14 +789,14 @@ export default function ParentsPage() {
                     setShowLinkModal(false);
                     setSelectedStudentId('');
                   }}
-                  className="flex-1 border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all duration-300"
+                  className="flex-1 "
                 >
                   Bekor qilish
                 </Button>
                 <Button
                   onClick={handleLinkStudent}
                   disabled={isLinking || !selectedStudentId}
-                  className="flex-1 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white transition-all duration-300"
+                  className="flex-1 transition-all duration-300"
                 >
                   {isLinking ? (
                     <>
@@ -919,14 +817,14 @@ export default function ParentsPage() {
 
         {/* Unlink Confirm Modal */}
         <Dialog open={showUnlinkModal} onOpenChange={setShowUnlinkModal}>
-          <DialogContent className="bg-white dark:bg-gray-900 max-w-md rounded-2xl shadow-2xl border-0 p-0 overflow-hidden">
-            <div className="bg-gradient-to-r from-red-500 to-pink-600 p-6 text-white">
+          <DialogContent className="max-w-md p-0 overflow-hidden">
+            <div className="px-6 pt-6 pb-1">
               <DialogHeader>
-                <DialogTitle className="text-2xl font-bold text-white flex items-center gap-2">
+                <DialogTitle className="flex items-center gap-2">
                   <Unlink className="h-6 w-6" />
                   Bogʻlashni Uzish
                 </DialogTitle>
-                <DialogDescription className="text-white/90 text-lg">
+                <DialogDescription>
                   Student bilan bogʻlanish uziladi
                 </DialogDescription>
               </DialogHeader>
@@ -952,7 +850,7 @@ export default function ParentsPage() {
                     setShowUnlinkModal(false);
                     setUnlinkData(null);
                   }}
-                  className="flex-1 border-gray-300 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all duration-300"
+                  className="flex-1 "
                 >
                   Bekor qilish
                 </Button>
@@ -960,7 +858,7 @@ export default function ParentsPage() {
                   variant="destructive"
                   onClick={handleUnlinkStudent}
                   disabled={isUnlinking}
-                  className="flex-1 bg-gradient-to-r from-red-500 to-pink-600 hover:from-red-600 hover:to-pink-700 text-white transition-all duration-300"
+                  className="flex-1 transition-all duration-300"
                 >
                   {isUnlinking ? (
                     <>

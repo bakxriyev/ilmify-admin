@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "react-hot-toast";
 import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
+import { BranchBoundary } from "@/components/shell/BranchBoundary";
 import "./globals.css";
 
 export const viewport: Viewport = {
@@ -30,7 +31,7 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <ServiceWorkerRegister />
-          {children}
+          <BranchBoundary>{children}</BranchBoundary>
           <Toaster
             position="top-right"
             toastOptions={{

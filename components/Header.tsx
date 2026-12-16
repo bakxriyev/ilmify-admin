@@ -21,6 +21,7 @@ import { useNotificationSocket } from '@/lib/useNotificationSocket';
 import { EXTRA_TITLES, findActive } from './shell/nav';
 import { centerLogoUrl, roleLabel, tariffStatus, type ShellAdmin, type ShellCenter } from './shell/useShellData';
 import { Avatar } from './Sidebar';
+import { BranchSwitcher } from './shell/BranchSwitcher';
 
 interface HeaderProps {
   admin: ShellAdmin | null;
@@ -71,6 +72,8 @@ export default function Header({ admin, center, onSearch, onLogout }: HeaderProp
           </p>
         </div>
 
+        <BranchSwitcher />
+
         <button
           type="button"
           onClick={onSearch}
@@ -114,6 +117,10 @@ export default function Header({ admin, center, onSearch, onLogout }: HeaderProp
         <Notifications admin={admin} />
         <MobileProfile admin={admin} onLogout={onLogout} />
       </header>
+      {/* Phone: the branch sits right under the bar, always one tap away. */}
+      <div className="fixed left-2 top-[66px] z-30 md:hidden">
+        <BranchSwitcher compact />
+      </div>
     </>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import Layout from '@/components/Layout';
+import { PageLoader } from '@/components/kit';
 import {
   Loader2, Filter, X, Calendar, MapPin, Clock, Camera, XCircle,
   ChevronRight, CheckCircle2, UserCheck, Search,
@@ -327,9 +328,7 @@ export default function AttendanceRecordsPage() {
         <Card>
           <CardContent className="p-0">
             {loading ? (
-              <div className="flex items-center justify-center py-20">
-                <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
-              </div>
+              <PageLoader inline />
             ) : sortedTeachers.length === 0 ? (
               <div className="text-center py-20 text-gray-500">Hech qanday davomat yozuvi topilmadi</div>
             ) : (

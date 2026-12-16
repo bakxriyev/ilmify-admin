@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
 import Layout from '@/components/Layout';
+import { PageLoader } from '@/components/kit';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -27,7 +28,7 @@ export default function RoomDetailPage() {
     roomsApi.getById(id).then(setRoom).catch(() => {}).finally(() => setLoading(false));
   }, [id]);
 
-  if (loading) return <Layout><div className="flex items-center justify-center min-h-[60vh]"><Loader2 className="h-8 w-8 animate-spin text-blue-600" /></div></Layout>;
+  if (loading) return <Layout><PageLoader /></Layout>;
   if (!room) return <Layout><Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertDescription>Xona topilmadi</AlertDescription></Alert></Layout>;
 
   const groups = room.groups || [];

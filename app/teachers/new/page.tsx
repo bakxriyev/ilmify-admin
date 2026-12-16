@@ -42,7 +42,7 @@ export default function NewTeacherPage() {
         formData.append('photo', data.photo);
       }
 
-      const response = await teachersApi.create(formData);
+      await teachersApi.create(formData, data.branch_id);
 
       router.push('/teachers');
     } catch (err: any) {

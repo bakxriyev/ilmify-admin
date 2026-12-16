@@ -158,7 +158,7 @@ export const teachersApi = {
   /**
    * Yangi teacher yaratish (JSON formatida)
    */
-create: async (data: CreateTeacherRequest | FormData): Promise<Teacher> => {
+create: async (data: CreateTeacherRequest | FormData, branchId?: number | null): Promise<Teacher> => {
     try {
       let body: FormData;
       
@@ -185,7 +185,7 @@ create: async (data: CreateTeacherRequest | FormData): Promise<Teacher> => {
       }
 
       const response = await api.post('/teachers', body, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+        headers: { 'Content-Type': 'multipart/form-data', ...(branchId ? { 'x-branch-id': String(branchId) } : {}) },
       });
       return response.data;
     } catch (error) {

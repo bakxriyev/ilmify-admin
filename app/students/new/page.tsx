@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
+import { BranchField } from '@/components/shell/BranchField';
 import { ArrowLeft, User, Phone, Heart } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,6 +21,7 @@ export default function NewStudentPage() {
   const [parentFirstName, setParentFirstName] = useState('');
   const [parentLastName, setParentLastName] = useState('');
   const [parentPhoneNumber, setParentPhoneNumber] = useState('');
+  const [branchId, setBranchId] = useState<number | null>(null);
 
   const handleSubmit = async (data: StudentFormData) => {
     try {
@@ -61,7 +63,7 @@ export default function NewStudentPage() {
         formData.append('parent_phone_number', data.phone_number.trim());
       }
 
-      await studentsApi.create(formData);
+      await studentsApi.create(formData, branchId);
 
       router.push('/students');
     } catch (err: any) {
@@ -97,6 +99,12 @@ export default function NewStudentPage() {
               </CardDescription>
             </CardHeader>
             <CardContent>
+              <BranchField
+                value={branchId}
+                onChange={setBranchId}
+                hint="Oʻquvchi shu filialning roʻyxati, guruhlari va toʻlovlarida koʻrinadi."
+                className="mb-5"
+              />
               <StudentForm
                 onSubmit={handleSubmit}
                 isSubmitting={isSubmitting}

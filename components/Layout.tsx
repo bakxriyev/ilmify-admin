@@ -10,6 +10,8 @@ import MobileTabBar from './shell/MobileTabBar';
 import CommandMenu from './shell/CommandMenu';
 import AssistantPanel from './shell/AssistantPanel';
 import { useShellData } from './shell/useShellData';
+import { useBranchBootstrap } from './shell/BranchSwitcher';
+import { useBranch } from '@/lib/branch';
 
 const RAIL_KEY = 'ilmify.sidebar.collapsed';
 
@@ -18,6 +20,9 @@ export default function Layout({ children }: { children: ReactNode }) {
   const { admin, setAdmin, center } = useShellData();
   const [collapsed, setCollapsed] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const { loaded: branchesLoaded, branches } = useBranch();
+  const phoneBranchRow = branchesLoaded && branches.length > 0;
+  useBranchBootstrap(!!admin && admin.role !== 'super_admin');
 
   // Remembered per viewer; tablets start with the compact rail.
   useEffect(() => {
@@ -65,7 +70,8 @@ export default function Layout({ children }: { children: ReactNode }) {
         <main
           className={[
             'relative z-10 min-h-dvh w-full',
-            'pt-[68px] pb-[calc(92px+env(safe-area-inset-bottom))]',
+            phoneBranchRow ? 'pt-[112px]' : 'pt-[68px]',
+            'pb-[calc(92px+env(safe-area-inset-bottom))]',
             'md:pt-[80px] md:pb-6 md:pr-3 md:pl-[calc(var(--shell-rail)+24px)]',
             'md:transition-[padding-left] md:duration-[260ms] md:ease-[cubic-bezier(0.2,0.8,0.2,1)]',
           ].join(' ')}

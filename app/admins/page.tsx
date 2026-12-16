@@ -10,11 +10,26 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { adminApi, type Admin } from '@/services/adminApi';
 import { Plus, User, Trash2, Shield, RefreshCw, Phone, Mail } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useBranch } from '@/lib/branch';
 
 export default function AdminsPage() {
   const router = useRouter();
   const [admins, setAdmins] = useState<Admin[]>([]);
   const [loading, setLoading] = useState(true);
+  const branch = useBranch();
+
+  /** Ties an admin to one branch (they then see only it) or frees them to all branches. */
+  const assignBranch = async (admin: Admin, value: string) => {
+    const branch_id = value === 'all' ? null : Number(value);
+    try {
+      await adminApi.updateCenterAdmin(String(admin.id), { branch_id } as any);
+      setAdmins((xs) => xs.map((a) => (a.id === admin.id ? ({ ...a, branch_id } as any) : a)));
+      toast.success(branch_id ? 'Admin filialga biriktirildi' : 'Admin barcha filiallarni koʻradi');
+    } catch (err: any) {
+      toast.error(err?.message || 'Xatolik');
+    }
+  };
 
   const loadData = async () => {
     try {
@@ -84,6 +99,7 @@ export default function AdminsPage() {
                       <th className="text-left p-3 text-gray-600 font-medium">Admin</th>
                       <th className="text-left p-3 text-gray-600 font-medium">Telefon</th>
                       <th className="text-left p-3 text-gray-600 font-medium">Email</th>
+                      {branch.multi && <th className="text-left p-3 text-gray-600 font-medium">Filial</th>}
                       <th className="text-center p-3 text-gray-600 font-medium">Ruxsatlar</th>
                       <th className="text-right p-3 text-gray-600 font-medium">Amallar</th>
                     </tr>
@@ -120,6 +136,27 @@ export default function AdminsPage() {
                               {admin.email || '-'}
                             </div>
                           </td>
+                          {branch.multi && (
+                            <td className="p-3">
+                              <Select
+                                value={(admin as any).branch_id ? String((admin as any).branch_id) : 'all'}
+                                onValueChange={(v) => assignBranch(admin, v)}
+                                disabled={!branch.canManage}
+                              >
+                                <SelectTrigger className="h-9 w-[190px] text-[13px]" aria-label="Admin filiali">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="all">Barcha filiallar</SelectItem>
+                                  {branch.branches.map((b) => (
+                                    <SelectItem key={b.id} value={String(b.id)}>
+                                      {b.name}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </td>
+                          )}
                           <td className="p-3 text-center">
                             <span className="text-sm font-medium">
                               {enabledCount}/{totalCount}

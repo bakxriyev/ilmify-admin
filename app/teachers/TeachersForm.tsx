@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { BranchField } from '@/components/shell/BranchField';
 
 export type TeacherType = 'MAIN_TEACHER' | 'SUPPORT';
 
@@ -18,6 +19,8 @@ export interface TeacherFormData {
   password?: string;
   teacher_type: TeacherType;
   photo: File | string | null;
+  /** Branch (filial) the teacher works in. */
+  branch_id?: number | null;
 }
 
 interface TeacherFormProps {
@@ -46,6 +49,7 @@ export default function TeacherForm({
     password: initialData?.password || '',
     teacher_type: initialData?.teacher_type || 'SUPPORT',
     photo: initialData?.photo || null,
+    branch_id: initialData?.branch_id ?? null,
   });
 
   const [photoPreview, setPhotoPreview] = useState<string | null>(
@@ -130,6 +134,12 @@ export default function TeacherForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
+      <BranchField
+        value={formData.branch_id}
+        onChange={(id) => setFormData((f) => ({ ...f, branch_id: id }))}
+        autoDefault={!initialData?.branch_id}
+        hint="Oʻqituvchi shu filialning roʻyxati va guruh tanlovida koʻrinadi."
+      />
       {error && (
         <Alert variant="destructive" className="border-red-200 bg-red-50">
           <AlertCircle className="h-4 w-4" />

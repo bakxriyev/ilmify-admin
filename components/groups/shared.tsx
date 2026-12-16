@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { branchKey } from '@/lib/branch';
 
 /** A group as pickers need it: who teaches, which days, what time. */
 export interface GroupOption {
@@ -19,18 +20,19 @@ export interface GroupOption {
 export const PARITY_LABEL: Record<string, string> = { odd: 'Toq kunlar', even: 'Juft kunlar', everyday: 'Har kuni' };
 export const PARITY_DAYS: Record<string, string> = { odd: 'Du · Ch · Ju', even: 'Se · Pa · Sh', everyday: 'Du–Sh' };
 
-let cache: { at: number; v: GroupOption[] } | null = null;
+let cache: { at: number; v: GroupOption[]; branch: string } | null = null;
+const fresh = () => !!cache && Date.now() - cache.at < 60_000 && cache.branch === branchKey();
 export const forgetGroups = () => {
   cache = null;
 };
 
 /** Open groups of the center (cached for a minute). */
 export function useCenterGroups(tick = 0) {
-  const [groups, setGroups] = useState<GroupOption[] | null>(cache && Date.now() - cache.at < 60_000 ? cache.v : null);
+  const [groups, setGroups] = useState<GroupOption[] | null>(fresh() ? cache!.v : null);
   useEffect(() => {
     let live = true;
-    if (cache && Date.now() - cache.at < 60_000 && !tick) {
-      setGroups(cache.v);
+    if (fresh() && !tick) {
+      setGroups(cache!.v);
       return;
     }
     api
@@ -53,7 +55,7 @@ export function useCenterGroups(tick = 0) {
             };
           })
           .sort((a, b) => a.name.localeCompare(b.name));
-        cache = { at: Date.now(), v };
+        cache = { at: Date.now(), v, branch: branchKey() };
         if (live) setGroups(v);
       })
       .catch(() => live && setGroups([]));

@@ -16,7 +16,7 @@ import {
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from '@/components/ui/dialog';
-import { paymentsApi, type GroupPaymentSummary, type PaymentStats } from '@/services/paymentsApi';
+import { paymentsApi, type GroupPaymentSummary, type PaymentStats, type Payment } from '@/services/paymentsApi';
 import { receiptApi } from '@/services/receiptApi';
 import { academySettingsApi } from '@/services/academySettingsApi';
 import { printReceipt } from '@/lib/printReceipt';
@@ -27,8 +27,12 @@ import { studentsApi, type Student } from '@/services/studentApi';
 import {
   Wallet, CheckCircle, XCircle, Clock, Plus, Search,
   RefreshCw, ChevronRight, ChevronLeft, ChevronDown, Filter, AlertCircle, Users, CalendarDays, Download, Loader2,
-  PrinterIcon, Building2, ReceiptIcon,
+  PrinterIcon, Building2, ReceiptIcon, Check, X, Pencil,
 } from 'lucide-react';
+import {
+  PageShell, PageHeader, Stats, Panel, PanelBar, SearchField, Segmented, IconButton,
+  Chip, Person, EmptyState, TableSkeleton, Pager, formatPhoneUz, formatDateShort,
+} from '@/components/kit';
 import toast from 'react-hot-toast';
 
 export default function PaymentsPage() {
@@ -98,6 +102,7 @@ export default function PaymentsPage() {
 
   // Pagination
   const [page, setPage] = useState(1);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const pageSize = 15;
 
   // Year overview for monthly grid
@@ -201,6 +206,9 @@ export default function PaymentsPage() {
         }
 
         if (sqDigits && phone.includes(sqDigits)) return true;
+
+        const groupName = normalizeSearch(item.group?.name || '');
+        if (groupName && groupName.includes(sq)) return true;
 
         return false;
       });
@@ -350,7 +358,7 @@ export default function PaymentsPage() {
       } catch {}
       setSelectedStudentDebts(debts);
       setSelectedPaymentId(null);
-      setSelectedDebtIndices([]);
+      setSelectedDebtIds(new Set());
       setPaymentAmount('');
       setPaymentNote('');
       setPaymentType('naqt');
@@ -912,574 +920,547 @@ export default function PaymentsPage() {
     catch { return d; }
   };
 
+  const STATUS_TONE: Record<string, 'ok' | 'warn' | 'bad'> = { paid: 'ok', partial: 'warn', unpaid: 'bad' };
+  const STATUS_LABEL: Record<string, string> = { paid: "To'langan", partial: 'Qisman', unpaid: "To'lanmagan" };
+  const statusChip = (status: string) => (
+    <Chip tone={STATUS_TONE[status] ?? 'bad'} dot>
+      {STATUS_LABEL[status] ?? STATUS_LABEL.unpaid}
+    </Chip>
+  );
+  const TYPE_LABEL: Record<string, string> = {
+    naqt: 'Naqd',
+    karta: 'Karta',
+    click: 'Click',
+    payme: 'Payme',
+    uzum: 'Uzum Bank',
+    paynet: 'Paynet',
+    yarim_naqt_yarim_karta: 'Naqd + karta',
+  };
+  const typeChip = (pt?: string | null) =>
+    pt ? <Chip tone="neutral">{TYPE_LABEL[pt] ?? pt}</Chip> : <span className="text-[var(--faint)]">—</span>;
+  const som = (n: number) => (
+    <>
+      {formatSum(n)}
+      <span className="ml-0.5 text-[0.82em] font-normal text-[var(--faint)]"> soʻm</span>
+    </>
+  );
+  const isAdvance = (item: any) => {
+    const now = new Date();
+    return new Date(item.year, item.month - 1) > new Date(now.getFullYear(), now.getMonth());
+  };
+  const collectedPct = totalExpectedAmount > 0 ? Math.round((totalPaidAmount / totalExpectedAmount) * 100) : 0;
+  const setStatus = (v: string) => {
+    setFilterStatus(v);
+    setTempStatus(v);
+    setPage(1);
+  };
+  const resetFilters = () => {
+    const now = new Date();
+    const m = String(now.getMonth() + 1);
+    const y = String(now.getFullYear());
+    setTempMonth(m); setTempYear(y); setTempGroup('all'); setTempStatus('all');
+    setTempPaymentType('all'); setTempDateFrom(''); setTempDateTo(''); setTempSearch('');
+    setFilterMonth(m); setFilterYear(y); setFilterGroup('all'); setFilterStatus('all');
+    setFilterPaymentType('all'); setFilterDateFrom(''); setFilterDateTo(''); setFilterSearch('');
+    setSearchQuery('');
+    setPage(1);
+  };
+  const advancedCount =
+    (filterGroup !== 'all' ? 1 : 0) + (filterPaymentType !== 'all' ? 1 : 0) + (filterDateFrom || filterDateTo ? 1 : 0) + (filterSearch ? 1 : 0);
+  const nowMonth = new Date().getMonth() + 1;
+  const nowYear = new Date().getFullYear();
+  const from = groupedRows.length === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = Math.min(page * pageSize, groupedRows.length);
+
+  const rowActions = (item: any) => (
+    <div className="flex items-center justify-end gap-0.5">
+      {item.status !== 'paid' && (
+        <Button size="sm" variant="secondary" onClick={() => handleMarkPaid(item)} className="h-8 px-2.5 text-[12.5px]" title="Toʻlov qabul qilish">
+          <CheckCircle className="text-[var(--ok)]" /> Toʻlov
+        </Button>
+      )}
+      <IconButton label="Chek chop etish" tone="accent" onClick={() => handlePrintReceipt(item)}>
+        <PrinterIcon />
+      </IconButton>
+      {item.payment && (
+        <IconButton label="Batafsil" onClick={() => router.push(`/payments/students/${item.student.id}`)}>
+          <ChevronRight />
+        </IconButton>
+      )}
+      {item.payment && (
+        <IconButton label="Toʻlovni bekor qilish" tone="bad" onClick={() => handleDelete(item.payment.id)}>
+          <XCircle />
+        </IconButton>
+      )}
+    </div>
+  );
+
   return (
     <Layout>
-      <div className="space-y-4 md:space-y-6 p-4 md:p-6 w-full">
-        <Card className="border-0 shadow-md">
-          <CardHeader>
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-              <div>
-                <h1 className="text-xl md:text-2xl font-bold text-gray-900 flex items-center gap-2">
-                  <Wallet className="h-5 w-5 md:h-6 md:w-6 text-green-600" /> To'lovlar
-                </h1>
-                <p className="text-xs md:text-sm text-gray-500">{monthNames[Number(filterMonth) - 1]} {filterYear} — oyi uchun to'lov holati</p>
+      <div className="w-full">
+        <PageShell>
+          <PageHeader
+            title="Toʻlovlar"
+            subtitle={`${monthNames[Number(filterMonth) - 1]} ${filterYear} · oylik toʻlov holati`}
+            actions={
+              <>
+                <Button variant="outline" size="sm" onClick={() => paymentsApi.exportToExcel(Number(filterMonth), Number(filterYear))}>
+                  <Download /> Excel
+                </Button>
+                <Button size="sm" onClick={openCreateModal}>
+                  <Plus /> Qarzdorlikni toʻlash
+                </Button>
+              </>
+            }
+          />
+
+          {/* Year at a glance: each month's collection, one tap to open it. */}
+          <Panel index={1} className="p-3 md:p-4">
+            <div className="mb-3 flex items-center justify-between gap-3 px-1">
+              <div className="flex items-center gap-1">
+                <IconButton label="Oldingi yil" onClick={() => setOverviewYear((y) => y - 1)}>
+                  <ChevronLeft />
+                </IconButton>
+                <span className="tabular w-12 text-center text-[15px] font-semibold">{overviewYear}</span>
+                <IconButton label="Keyingi yil" onClick={() => setOverviewYear((y) => y + 1)} disabled={overviewYear >= nowYear + 1}>
+                  <ChevronRight />
+                </IconButton>
               </div>
-              <div className="flex gap-1.5 md:gap-2 flex-wrap">
-                <Button variant="outline" size="sm" onClick={() => { loadData(); loadYearOverview(); }} className="border-gray-300 h-8 text-xs">
-                  <RefreshCw className={`h-3 w-3 mr-1 ${loading ? 'animate-spin' : ''}`} /> Yangilash
-                </Button>
-                <Button size="sm" onClick={() => paymentsApi.exportToExcel(Number(filterMonth), Number(filterYear))} className="bg-blue-600 hover:bg-blue-700 text-white h-8 text-xs">
-                  <Download className="h-3 w-3 mr-1" /> Excel
-                </Button>
-                <Button size="sm" onClick={openCreateModal} className="bg-green-600 hover:bg-green-700 text-white h-8 text-xs">
-                  <Plus className="h-3 w-3 mr-1" /> Qarzdorlikni to'lash
-                </Button>
+              <div className="hidden items-center gap-3 text-[12px] text-[var(--muted-foreground)] sm:flex">
+                <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[var(--ok)]" /> Toʻlangan</span>
+                <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[var(--warn)]" /> Qisman</span>
+                <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[var(--bad)]" /> Toʻlanmagan</span>
               </div>
             </div>
-          </CardHeader>
-          <CardContent className="px-3 md:px-6 pb-3 md:pb-4">
-            {yearOverviewLoading ? (
-              <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-12 gap-1 md:gap-2">
-                {[1,2,3,4,5,6,7,8,9,10,11,12].map(i => (
-                  <Skeleton key={i} className="h-16 md:h-20 rounded-lg" />
-                ))}
+            <div className="grid grid-cols-6 gap-1 sm:gap-1.5 lg:grid-cols-12">
+              {yearOverviewLoading && yearOverview.length === 0
+                ? Array.from({ length: 12 }).map((_, i) => <div key={i} className="skeleton h-[74px] rounded-[14px]" />)
+                : yearOverview.map((m) => {
+                    const isSelected = Number(filterMonth) === m.month && Number(filterYear) === overviewYear;
+                    const isCurrent = m.month === nowMonth && overviewYear === nowYear;
+                    const isFuture = m.year > nowYear || (m.year === nowYear && m.month > nowMonth);
+                    const pPaid = m.total ? (m.paid / m.total) * 100 : 0;
+                    const pPart = m.total ? (m.partial / m.total) * 100 : 0;
+                    const pUn = m.total ? (m.unpaid / m.total) * 100 : 0;
+                    return (
+                      <button
+                        key={m.month}
+                        type="button"
+                        onClick={() => {
+                          setTempMonth(String(m.month));
+                          setFilterMonth(String(m.month));
+                          setTempYear(String(overviewYear));
+                          setFilterYear(String(overviewYear));
+                          setPage(1);
+                        }}
+                        aria-pressed={isSelected}
+                        title={`${monthNames[m.month - 1]}: ${m.paid} toʻlangan, ${m.unpaid} toʻlanmagan, ${m.partial} qisman (jami ${m.total})`}
+                        className={[
+                          'relative flex min-w-0 flex-col rounded-[14px] px-2 pb-2.5 pt-2 text-left sm:px-2.5 transition-[background-color,box-shadow,transform] duration-200 active:scale-[0.97]',
+                          isSelected
+                            ? 'lg-lens'
+                            : 'hover:bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]',
+                        ].join(' ')}
+                      >
+                        <span className={`flex items-center gap-1 text-[12px] font-medium ${isSelected ? 'text-[var(--accent-ink)]' : 'text-[var(--muted-foreground)]'}`}>
+                          {['Yan','Fev','Mar','Apr','May','Iyn','Iyl','Avg','Sen','Okt','Noy','Dek'][m.month - 1]}
+                          {isCurrent && <span className="size-1.5 rounded-full bg-[var(--accent)]" aria-label="joriy oy" />}
+                        </span>
+                        <span className="tabular mt-1 whitespace-nowrap text-[14px] font-semibold leading-none text-[var(--foreground)] sm:text-[16px]">
+                          {m.total > 0 ? (
+                            <>
+                              {m.paid}
+                              <span className="text-[11px] font-medium text-[var(--faint)] sm:text-[12px]">/{m.total}</span>
+                            </>
+                          ) : (
+                            <span className="text-[var(--faint)]">{isFuture ? 'reja' : '—'}</span>
+                          )}
+                        </span>
+                        <span className="mt-2 flex h-[4px] w-full overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--foreground)_8%,transparent)]">
+                          <span style={{ width: `${pPaid}%`, background: 'var(--ok)' }} />
+                          <span style={{ width: `${pPart}%`, background: 'var(--warn)' }} />
+                          <span style={{ width: `${pUn}%`, background: isFuture ? 'color-mix(in oklab, var(--bad) 40%, transparent)' : 'var(--bad)' }} />
+                        </span>
+                      </button>
+                    );
+                  })}
+            </div>
+          </Panel>
+
+          <Stats
+            items={[
+              { label: 'Kutilgan tushum', value: formatSum(totalExpectedAmount), icon: Wallet, tone: 'accent', hint: "so'm" },
+              { label: 'Yigʻildi', value: formatSum(totalPaidAmount), icon: CheckCircle, tone: 'ok', hint: `${collectedPct}%` },
+              { label: 'Qarzdorlik', value: formatSum(totalDebt), icon: AlertCircle, tone: totalDebt > 0 ? 'bad' : 'neutral', hint: "so'm" },
+              { label: 'Studentlar', value: items.length, icon: Users, tone: 'violet', hint: `${unpaidCount + partialCount} ta qarzdor` },
+            ]}
+          />
+
+          <Panel index={3}>
+            <PanelBar>
+              <Segmented
+                id="pay-status"
+                value={filterStatus as 'all' | 'paid' | 'partial' | 'unpaid'}
+                onChange={setStatus}
+                options={[
+                  { value: 'all', label: 'Hammasi', count: items.length },
+                  { value: 'paid', label: 'Toʻlagan', count: paidCount, tone: 'ok' },
+                  { value: 'partial', label: 'Qisman', count: partialCount, tone: 'warn' },
+                  { value: 'unpaid', label: 'Toʻlamagan', count: unpaidCount, tone: 'bad' },
+                ]}
+              />
+              <SearchField
+                value={searchQuery}
+                onChange={(v) => {
+                  setSearchQuery(v);
+                  setPage(1);
+                }}
+                placeholder="Ism, telefon yoki guruh"
+                className="order-last w-full md:order-none md:w-auto md:min-w-[200px] md:max-w-[320px] md:flex-1"
+              />
+              <div className="ml-auto flex items-center gap-1.5">
+                <Button
+                  variant={showAdvanced || advancedCount ? 'secondary' : 'ghost'}
+                  size="sm"
+                  onClick={() => setShowAdvanced((v) => !v)}
+                  aria-expanded={showAdvanced}
+                >
+                  <Filter /> Filtr
+                  {advancedCount > 0 && (
+                    <span className="tabular grid size-[18px] place-items-center rounded-full bg-[var(--accent)] text-[11px] font-semibold text-white">
+                      {advancedCount}
+                    </span>
+                  )}
+                </Button>
+                <IconButton
+                  label="Yangilash"
+                  onClick={() => {
+                    loadData();
+                    loadYearOverview();
+                  }}
+                  disabled={loading}
+                >
+                  <RefreshCw className={loading ? 'animate-spin' : ''} />
+                </IconButton>
               </div>
-            ) : (
-              <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-12 gap-1 md:gap-2">
-                {yearOverview.map((m) => {
-                  const isCurrentMonth = m.month === new Date().getMonth() + 1 && overviewYear === new Date().getFullYear();
-                  const isFuture = (m.year > new Date().getFullYear()) || (m.year === new Date().getFullYear() && m.month > new Date().getMonth() + 1);
-                  let bgColor = 'bg-gray-100';
-                  let textColor = 'text-gray-600';
-                  let label = "Ma'lumot yo'q";
-                  if (m.total > 0) {
-                    if (m.unpaid === 0 && m.partial === 0) {
-                      bgColor = 'bg-green-100 border-green-300';
-                      textColor = 'text-green-700';
-                      label = "To'langan";
-                    } else if (m.paid === 0 && m.partial === 0) {
-                      bgColor = 'bg-red-100 border-red-300';
-                      textColor = 'text-red-700';
-                      label = isFuture ? 'Kutilmoqda' : "To'lanmagan";
-                    } else {
-                      bgColor = 'bg-amber-100 border-amber-300';
-                      textColor = 'text-amber-700';
-                      label = 'Qisman';
-                    }
-                  } else if (isFuture && m.total === 0) {
-                    bgColor = 'bg-purple-50 border-purple-200';
-                    textColor = 'text-purple-500';
-                    label = 'Reja';
-                  }
-                  const isSelected = Number(filterMonth) === m.month && Number(filterYear) === overviewYear;
-                  return (
-                    <div
-                      key={m.month}
-                      onClick={() => {
-                        setTempMonth(String(m.month));
-                        setFilterMonth(String(m.month));
-                        setTempYear(String(overviewYear));
-                        setFilterYear(String(overviewYear));
-                      }}
-                      className={`rounded-lg border p-1.5 md:p-2 text-center cursor-pointer hover:shadow-md transition-all duration-200 ${bgColor} ${textColor} ${isCurrentMonth ? 'ring-2 ring-blue-400' : ''} ${isSelected ? 'ring-2 ring-blue-600 scale-105 shadow-lg' : ''}`}
-                      title={`${monthNames[m.month - 1]}: ${m.paid} to'langan, ${m.unpaid} to'lanmagan, ${m.partial} qisman (jami ${m.total} student)`}
-                    >
-                      <p className="text-[10px] md:text-xs font-semibold">{monthNames[m.month - 1].slice(0, 3)}</p>
-                      <p className="text-sm md:text-lg font-bold">{m.total > 0 ? `${m.paid}/${m.total}` : isFuture ? '0' : '-'}</p>
-                      <p className="text-[8px] md:text-[10px] opacity-75 leading-tight">{label}</p>
-                    </div>
-                  );
-                })}
+            </PanelBar>
+
+            {showAdvanced && (
+              <div className="lg-materialize flex flex-wrap items-end gap-2 border-b border-[var(--border)] bg-[color-mix(in_oklab,var(--muted)_40%,transparent)] px-4 py-3.5 md:px-5">
+                <div className="flex items-center">
+                  <Select value={tempMonth} onValueChange={setTempMonth}>
+                    <SelectTrigger className="h-9 w-[112px] rounded-r-none border-r-0 text-[13px]" aria-label="Oy">
+                      <SelectValue placeholder="Oy" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {monthNames.map((name, i) => (
+                        <SelectItem key={i + 1} value={String(i + 1)}>
+                          {name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Select value={tempYear} onValueChange={setTempYear}>
+                    <SelectTrigger className="tabular h-9 w-[84px] rounded-l-none text-[13px]" aria-label="Yil">
+                      <SelectValue placeholder="Yil" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {[2024, 2025, 2026, 2027].map((y) => (
+                        <SelectItem key={y} value={String(y)}>
+                          {y}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Select value={tempGroup} onValueChange={setTempGroup}>
+                  <SelectTrigger className="h-9 w-[170px] text-[13px]" aria-label="Guruh">
+                    <SelectValue placeholder="Guruh" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Barcha guruhlar</SelectItem>
+                    {groups.map((g) => (
+                      <SelectItem key={g.id} value={String(g.id)}>
+                        {g.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select value={tempPaymentType} onValueChange={setTempPaymentType}>
+                  <SelectTrigger className="h-9 w-[160px] text-[13px]" aria-label="Toʻlov turi">
+                    <SelectValue placeholder="Toʻlov turi" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Barcha turlar</SelectItem>
+                    <SelectItem value="naqt">Naqd</SelectItem>
+                    <SelectItem value="karta">Karta</SelectItem>
+                    <SelectItem value="click">Click</SelectItem>
+                    <SelectItem value="yarim_naqt_yarim_karta">Naqd + karta</SelectItem>
+                  </SelectContent>
+                </Select>
+                <div className="flex items-center gap-1.5">
+                  <Input type="date" value={tempDateFrom} onChange={(e) => setTempDateFrom(e.target.value)} className="tabular h-9 w-[146px] text-[13px]" aria-label="Sanadan" />
+                  <span className="text-[var(--faint)]">–</span>
+                  <Input type="date" value={tempDateTo} onChange={(e) => setTempDateTo(e.target.value)} className="tabular h-9 w-[146px] text-[13px]" aria-label="Sanagacha" />
+                </div>
+                <div className="ml-auto flex items-center gap-1.5">
+                  <Button variant="ghost" size="sm" onClick={resetFilters} className="text-[var(--muted-foreground)]">
+                    <X /> Tozalash
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      handleApplyFilters();
+                      setPage(1);
+                    }}
+                  >
+                    <Check /> Qoʻllash
+                  </Button>
+                </div>
               </div>
             )}
-            <div className="flex gap-2 md:gap-4 mt-2 md:mt-3 text-[10px] md:text-xs text-gray-500 flex-wrap">
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 md:w-3 md:h-3 rounded bg-green-100 border border-green-300 inline-block" /> To'langan</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 md:w-3 md:h-3 rounded bg-red-100 border border-red-300 inline-block" /> To'lanmagan</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 md:w-3 md:h-3 rounded bg-amber-100 border border-amber-300 inline-block" /> Qisman</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 md:w-3 md:h-3 rounded bg-gray-100 border border-gray-300 inline-block" /> Student yo'q</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 md:w-3 md:h-3 rounded bg-purple-50 border border-purple-200 inline-block" /> Reja</span>
-            </div>
-          </CardContent>
-        </Card>
 
-        {/* Filters */}
-        <Card className="border-0 shadow-sm md:shadow-md">
-          <CardHeader className="pb-2 md:pb-3 px-3 md:px-6 pt-3 md:pt-4">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 md:gap-3">
-              <div className="flex items-center gap-1.5 md:gap-2">
-                <CardTitle className="text-gray-800 flex items-center gap-1 md:gap-2 text-sm md:text-base"><Filter className="h-3.5 w-3.5 md:h-4 md:w-4" /> Filtrlar</CardTitle>
-                <Badge className="bg-blue-100 text-blue-700 border-blue-200 text-[10px] md:text-xs">
-                  {monthNames[Number(filterMonth) - 1]} {filterYear}
-                </Badge>
-                {filterStatus !== 'all' && (
-                  <Badge className={
-                    filterStatus === 'paid' ? 'bg-green-100 text-green-700 border-green-200 text-[10px] md:text-xs' :
-                    filterStatus === 'partial' ? 'bg-amber-100 text-amber-700 border-amber-200 text-[10px] md:text-xs' :
-                    'bg-red-100 text-red-700 border-red-200 text-[10px] md:text-xs'
-                  }>
-                    {filterStatus === 'paid' ? "To'langan" : filterStatus === 'partial' ? 'Qisman' : "To'lanmagan"}
-                  </Badge>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-1.5 md:gap-2">
-                <Select value={tempMonth} onValueChange={v => setTempMonth(v)}>
-                  <SelectTrigger className="w-24 md:w-28 h-8 text-xs border-blue-300 focus:ring-blue-500"><SelectValue placeholder="Oy" /></SelectTrigger>
-                  <SelectContent>
-                    {monthNames.map((name, i) => (
-                      <SelectItem key={i + 1} value={String(i + 1)} className="text-xs">{name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select value={tempYear} onValueChange={v => setTempYear(v)}>
-                  <SelectTrigger className="w-20 md:w-24 h-8 text-xs border-blue-300 focus:ring-blue-500"><SelectValue placeholder="Yil" /></SelectTrigger>
-                  <SelectContent>
-                    {[2024, 2025, 2026, 2027].map(y => (
-                      <SelectItem key={y} value={String(y)} className="text-xs">{y}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select value={tempGroup} onValueChange={v => setTempGroup(v)}>
-                  <SelectTrigger className="w-32 md:w-40 h-8 text-xs border-blue-300 focus:ring-blue-500"><SelectValue placeholder="Guruh" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all" className="text-xs">Barcha guruhlar</SelectItem>
-                    {groups.map(g => (
-                      <SelectItem key={g.id} value={String(g.id)} className="text-xs">{g.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <div className="hidden sm:flex gap-1.5 md:gap-2">
-                  <Select value={tempStatus} onValueChange={v => setTempStatus(v)}>
-                    <SelectTrigger className="w-28 md:w-40 h-8 text-xs border-blue-300 focus:ring-blue-500"><SelectValue placeholder="Holat" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all" className="text-xs">Barcha holatlar</SelectItem>
-                      <SelectItem value="paid" className="text-xs">To'langan</SelectItem>
-                      <SelectItem value="unpaid" className="text-xs">To'lanmagan</SelectItem>
-                      <SelectItem value="partial" className="text-xs">Qisman</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Select value={tempPaymentType} onValueChange={v => setTempPaymentType(v)}>
-                    <SelectTrigger className="w-28 md:w-44 h-8 text-xs border-blue-300 focus:ring-blue-500"><SelectValue placeholder="To'lov turi" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all" className="text-xs">Barcha turlar</SelectItem>
-                      <SelectItem value="naqt" className="text-xs">Naqd</SelectItem>
-                      <SelectItem value="karta" className="text-xs">Karta</SelectItem>
-                      <SelectItem value="click" className="text-xs">Click</SelectItem>
-                      <SelectItem value="yarim_naqt_yarim_karta" className="text-xs">Yarim naqd/karta</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <div className="flex items-center gap-1">
-                    <Input
-                      type="date"
-                      value={tempDateFrom}
-                      onChange={e => setTempDateFrom(e.target.value)}
-                      className="w-32 md:w-36 h-8 text-xs border-blue-300"
-                      placeholder="Sanadan"
-                    />
-                    <span className="text-gray-400 text-xs">-</span>
-                    <Input
-                      type="date"
-                      value={tempDateTo}
-                      onChange={e => setTempDateTo(e.target.value)}
-                      className="w-32 md:w-36 h-8 text-xs border-blue-300"
-                      placeholder="Sanagacha"
-                    />
-                  </div>
-                  <Button size="sm" onClick={handleApplyFilters} className="bg-blue-600 hover:bg-blue-700 text-white h-8 text-xs">
-                    <Filter className="h-3 w-3 mr-1" /> Qo'llash
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => {
-                    const now = new Date();
-                    const m = String(now.getMonth() + 1);
-                    const y = String(now.getFullYear());
-                    setTempMonth(m); setTempYear(y); setTempGroup('all'); setTempStatus('all');
-                    setTempPaymentType('all'); setTempDateFrom(''); setTempDateTo(''); setTempSearch('');
-                    setFilterMonth(m); setFilterYear(y); setFilterGroup('all'); setFilterStatus('all');
-                    setFilterPaymentType('all'); setFilterDateFrom(''); setFilterDateTo(''); setFilterSearch('');
-                  }} className="h-8 text-xs border-gray-300">
-                    <Filter className="h-3 w-3 mr-1" /> Tozalash
-                  </Button>
-                </div>
-              </div>
-            </div>
-            <div className="flex sm:hidden flex-col gap-1.5 mt-2">
-              <div className="flex items-center gap-1.5">
-                <Select value={tempStatus} onValueChange={v => setTempStatus(v)}>
-                  <SelectTrigger className="flex-1 h-8 text-xs border-blue-300 focus:ring-blue-500"><SelectValue placeholder="Holat" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all" className="text-xs">Barcha holatlar</SelectItem>
-                    <SelectItem value="paid" className="text-xs">To'langan</SelectItem>
-                    <SelectItem value="unpaid" className="text-xs">To'lanmagan</SelectItem>
-                    <SelectItem value="partial" className="text-xs">Qisman</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Button size="sm" onClick={handleApplyFilters} className="bg-blue-600 hover:bg-blue-700 text-white h-8 text-xs whitespace-nowrap">
-                  <Filter className="h-3 w-3 mr-1" /> Qo'llash
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => {
-                  const now = new Date();
-                  const m = String(now.getMonth() + 1);
-                  const y = String(now.getFullYear());
-                  setTempMonth(m); setTempYear(y); setTempGroup('all'); setTempStatus('all');
-                  setTempPaymentType('all'); setTempDateFrom(''); setTempDateTo('');
-                  setFilterMonth(m); setFilterYear(y); setFilterGroup('all'); setFilterStatus('all');
-                  setFilterPaymentType('all'); setFilterDateFrom(''); setFilterDateTo('');
-                }} className="h-8 text-xs border-gray-300 whitespace-nowrap">
-                  <Filter className="h-3 w-3 mr-1" /> Tozalash
-                </Button>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <Input
-                  type="date"
-                  value={tempDateFrom}
-                  onChange={e => setTempDateFrom(e.target.value)}
-                  className="flex-1 h-8 text-xs border-blue-300"
-                  placeholder="Sanadan"
-                />
-                <Input
-                  type="date"
-                  value={tempDateTo}
-                  onChange={e => setTempDateTo(e.target.value)}
-                  className="flex-1 h-8 text-xs border-blue-300"
-                  placeholder="Sanagacha"
-                />
-              </div>
-            </div>
-            {/* Search qidiruv */}
-            <div className="mt-2 md:mt-3">
-              <div className="relative">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 md:h-4 md:w-4 text-gray-400" />
-                <Input
-                  placeholder="Student ismi, telefon yoki guruh nomi bo'yicha qidirish..."
-                  value={tempSearch}
-                  onChange={e => setTempSearch(e.target.value)}
-                  onKeyDown={e => { if (e.key === 'Enter') handleApplyFilters(); }}
-                  className="pl-8 h-9 text-xs md:text-sm border-blue-300"
-                />
-              </div>
-            </div>
-          </CardHeader>
-        </Card>
-
-        {/* Search */}
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-          <Input
-            placeholder="Ism, familiya yoki telefon bo'yicha qidirish..."
-            value={searchQuery}
-            onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
-            className="pl-10 pr-4 py-2 h-10 border-gray-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-200 rounded-xl text-sm w-full"
-          />
-        </div>
-
-        {/* Status Tabs */}
-        <div className="flex items-center gap-1.5 md:gap-2 flex-wrap">
-          <span className="text-[10px] md:text-sm text-gray-500 font-medium mr-0.5 md:mr-1">Ko'rinish:</span>
-          <button
-            onClick={() => { setFilterStatus('all'); setTempStatus('all'); }}
-            className={`px-2.5 md:px-4 py-1.5 md:py-2 rounded-lg text-[10px] md:text-sm font-medium transition-colors ${
-              filterStatus === 'all' ? 'bg-gray-800 text-white shadow-md' : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'
-            }`}
-          >
-            Hammasi <span className="ml-1 text-[9px] md:text-xs opacity-75">({items.length})</span>
-          </button>
-          <button
-            onClick={() => { setFilterStatus('paid'); setTempStatus('paid'); }}
-            className={`px-2.5 md:px-4 py-1.5 md:py-2 rounded-lg text-[10px] md:text-sm font-medium transition-colors ${
-              filterStatus === 'paid' ? 'bg-green-600 text-white shadow-md' : 'bg-white text-green-600 border border-green-200 hover:bg-green-50'
-            }`}
-          >
-            To'lagan <span className="ml-1 text-[9px] md:text-xs opacity-75">({paidCount})</span>
-          </button>
-          <button
-            onClick={() => { setFilterStatus('partial'); setTempStatus('partial'); }}
-            className={`px-2.5 md:px-4 py-1.5 md:py-2 rounded-lg text-[10px] md:text-sm font-medium transition-colors ${
-              filterStatus === 'partial' ? 'bg-amber-500 text-white shadow-md' : 'bg-white text-amber-600 border border-amber-200 hover:bg-amber-50'
-            }`}
-          >
-            Qisman <span className="ml-1 text-[9px] md:text-xs opacity-75">({partialCount})</span>
-          </button>
-          <button
-            onClick={() => { setFilterStatus('unpaid'); setTempStatus('unpaid'); }}
-            className={`px-2.5 md:px-4 py-1.5 md:py-2 rounded-lg text-[10px] md:text-sm font-medium transition-colors ${
-              filterStatus === 'unpaid' ? 'bg-red-600 text-white shadow-md' : 'bg-white text-red-600 border border-red-200 hover:bg-red-50'
-            }`}
-          >
-            To'lamagan <span className="ml-1 text-[9px] md:text-xs opacity-75">({unpaidCount})</span>
-          </button>
-        </div>
-
-        {/* Students Table */}
-        <Card className="border-0 shadow-sm md:shadow-md">
-          <CardContent className="p-0">
-            {loading ? (
-              <div className="p-4 md:p-6 space-y-2 md:space-y-3">
-                {[1,2,3,4,5].map(i => <Skeleton key={i} className="h-10 md:h-14 w-full rounded-lg" />)}
-              </div>
+            {loading && items.length === 0 ? (
+              <TableSkeleton rows={8} cols={7} />
             ) : filteredItems.length === 0 ? (
-              <div className="text-center py-10 md:py-12 text-gray-500">
-                <Wallet className="h-10 w-10 md:h-12 md:w-12 mx-auto text-gray-300 mb-2 md:mb-3" />
-                <p className="text-sm">{filterMonth && filterYear ? `${monthNames[Number(filterMonth) - 1]} ${filterYear} oyida studentlar mavjud emas` : 'Studentlar mavjud emas'}</p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs md:text-sm">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="text-left p-2 md:p-3 text-gray-600 font-medium w-8 md:w-10">#</th>
-                      <th className="text-left p-2 md:p-3 text-gray-600 font-medium">Student</th>
-                      <th className="hidden md:table-cell text-left p-3 text-gray-600 font-medium">Guruh</th>
-                      <th className="hidden sm:table-cell text-center p-2 md:p-3 text-gray-600 font-medium">Oy</th>
-                      <th className="text-right p-2 md:p-3 text-gray-600 font-medium">Summa</th>
-                      <th className="hidden sm:table-cell text-right p-2 md:p-3 text-gray-600 font-medium">To'lagan</th>
-                      <th className="text-right p-2 md:p-3 text-gray-600 font-medium">Qarzdorlik</th>
-                      <th className="text-center p-2 md:p-3 text-gray-600 font-medium">Holat</th>
-                      <th className="hidden lg:table-cell text-center p-2 md:p-3 text-gray-600 font-medium">To'lov turi</th>
-                      <th className="hidden lg:table-cell text-center p-2 md:p-3 text-gray-600 font-medium">To'lov sanasi</th>
-                      <th className="hidden lg:table-cell text-center p-2 md:p-3 text-gray-600 font-medium">To'langan</th>
-                      <th className="hidden lg:table-cell text-center p-2 md:p-3 text-gray-600 font-medium">Yangilangan</th>
-                      <th className="hidden lg:table-cell text-left p-2 md:p-3 text-gray-600 font-medium">Izoh</th>
-                      <th className="hidden md:table-cell text-center p-2 md:p-3 text-gray-600 font-medium">Kechikish</th>
-                      <th className="text-right p-2 md:p-3 text-gray-600 font-medium">Amallar</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {paginatedItems.map((item: any, idx) => {
-                      const groupNames: string[] = item.group_names || (item.group?.name ? [item.group.name] : []);
-                      const isMultiGroup = groupNames.length > 1;
-                      const firstGroup = isMultiGroup ? null : groupNames[0];
-                      return (
-                      <tr key={`${item.student.id}-${item.month}-${item.year}`} className="border-b border-gray-100 hover:bg-gray-50">
-                        <td className="p-2 md:p-3 text-center text-gray-400 font-mono">{(page - 1) * pageSize + idx + 1}</td>
-                        <td className="p-2 md:p-3">
-                          <Link href={`/students/${item.student.id}`} className="font-medium text-gray-900 hover:text-blue-600 text-xs md:text-sm">
-                            {item.student.first_name} {item.student.last_name}
-                          </Link>
-                          <div className="text-[10px] md:text-xs text-gray-400 truncate max-w-[100px] md:max-w-none">{item.student.phone_number}</div>
-                        </td>
-                        <td className="hidden md:table-cell p-3 text-gray-600 text-xs md:text-sm">
-                          {isMultiGroup ? (
-                            <div className="space-y-0.5">
-                              {groupNames.map((gn, gi) => (
-                                <a key={gi} className="block hover:text-blue-600">{gn}</a>
-                              ))}
-                            </div>
-                          ) : firstGroup ? (
-                            <span className="hover:text-blue-600">{firstGroup}</span>
-                          ) : (
-                            <span className="text-gray-400">-</span>
-                          )}
-                        </td>
-                        <td className="hidden sm:table-cell p-2 md:p-3 text-center text-gray-600 text-xs md:text-sm">{monthNames[item.month - 1]} {item.year}</td>
-                        <td className="p-2 md:p-3 text-right font-medium text-gray-900 text-xs md:text-sm">{formatSum(item.monthly_price)} so'm</td>
-                        <td className="hidden sm:table-cell p-2 md:p-3 text-right text-gray-700">
-                          {item.status === 'paid'
-                            ? <span className="text-green-600 font-medium text-xs">{formatSum(item.paid_amount)} so'm</span>
-                            : item.status === 'partial'
-                              ? <span className="text-amber-600 font-medium text-xs">{formatSum(item.paid_amount)} so'm</span>
-                              : <span className="text-gray-400 text-xs">0 so'm</span>
-                          }
-                        </td>
-                        <td className="p-2 md:p-3 text-right">
-                          {item.debt > 0 ? (
-                            <span className="font-medium text-red-600 text-xs">{formatSum(item.debt)} so'm</span>
-                          ) : (
-                            <span className="text-gray-400 text-xs">-</span>
-                          )}
-                        </td>
-                        <td className="p-2 md:p-3 text-center">{statusBadge(item.status)}</td>
-                        <td className="hidden lg:table-cell p-2 md:p-3 text-center">
-                          {(() => {
-                            const pt = item.payment?.payment_type;
-                            const info = paymentTypeLabel(pt);
-                            return pt ? (
-                              <Badge className={`${info.class} text-[10px] md:text-xs px-1.5 py-0.5 border`}>{info.label}</Badge>
-                            ) : (
-                              <span className="text-gray-400 text-xs">-</span>
-                            );
-                          })()}
-                        </td>
-                        <td className="hidden lg:table-cell p-2 md:p-3 text-center text-[10px] md:text-xs text-gray-500">
-                          {item.payment?.paid_at ? (
-                            <div className="flex flex-col items-center gap-0.5">
-                              <span>{formatDate(item.payment.paid_at)}</span>
-                              {(() => {
-                                const now = new Date();
-                                const payMonth = new Date(item.year, item.month - 1);
-                                const currentMonth = new Date(now.getFullYear(), now.getMonth());
-                                if (payMonth > currentMonth) {
-                                  return <Badge className="bg-purple-100 text-purple-700 border-purple-200 text-[8px] md:text-[9px] px-1 py-0">Oldindan</Badge>;
-                                }
-                                return null;
-                              })()}
-                            </div>
-                          ) : '-'}
-                        </td>
-                        <td className="hidden lg:table-cell p-2 md:p-3 text-center text-[10px] md:text-xs text-gray-500">
-                          {item.payment?.paid_at ? (() => {
-                            try {
-                              const dt = new Date(item.payment!.paid_at!);
-                              const h = String(dt.getHours()).padStart(2, '0');
-                              const min = String(dt.getMinutes()).padStart(2, '0');
-                              const s = String(dt.getSeconds()).padStart(2, '0');
-                              return `${dt.getDate()} ${monthNames[dt.getMonth()]} ${dt.getFullYear()} ${h}:${min}:${s}`;
-                            } catch { return item.payment!.paid_at || '-'; }
-                          })() : '-'}
-                        </td>
-                        <td className="hidden lg:table-cell p-2 md:p-3 text-center text-[10px] md:text-xs text-gray-500">
-                          {item.payment?.updated_at ? formatDateTime(item.payment.updated_at) : '-'}
-                        </td>
-                        <td className="hidden lg:table-cell p-2 md:p-3 text-left text-[10px] md:text-xs text-gray-500 max-w-[120px] truncate cursor-pointer hover:text-blue-600 hover:underline" onClick={() => item.payment && setNoteDialog({ paymentId: item.payment.id, note: item.payment.note || '' })} title={item.payment?.note || ''}>
-                          <div className="flex items-center gap-1">
-                            <span className="truncate">{item.payment?.note || '-'}</span>
-                            {item.payment && <span className="text-[8px] text-blue-400 shrink-0">✎</span>}
-                          </div>
-                        </td>
-                        <td className="hidden md:table-cell p-2 md:p-3 text-center">
-                          {item.overdue_lessons > 0 ? (
-                            <span className="inline-flex items-center gap-1 text-orange-600 font-medium text-[10px] md:text-xs">
-                              <CalendarDays className="h-2.5 w-2.5 md:h-3 md:w-3" /> {item.overdue_lessons} ta dars
-                            </span>
-                          ) : (
-                            <span className="text-gray-400 text-xs">-</span>
-                          )}
-                        </td>
-                        <td className="p-2 md:p-3 text-right">
-                          <div className="flex justify-end gap-0.5 md:gap-1">
-                            {item.status !== 'paid' && (
-                              <Button variant="ghost" size="sm" onClick={() => handleMarkPaid(item)} className="text-green-600 h-7 md:h-8 px-1.5 md:px-2 gap-0.5 md:gap-1" title="To'langan deb belgilash">
-                                <CheckCircle className="h-3 w-3 md:h-4 md:w-4" />
-                                <span className="hidden md:inline text-xs">To'lov qiling</span>
-                              </Button>
-                            )}
-                            {item.payment && (
-                              <Button variant="ghost" size="sm" onClick={() => router.push(`/payments/students/${item.student.id}`)} className="text-blue-600 h-7 md:h-8 w-7 md:w-8 p-0" title="Batafsil">
-                                <ChevronRight className="h-3 w-3 md:h-4 md:w-4" />
-                              </Button>
-                            )}
-                            <Button variant="ghost" size="sm" onClick={() => handlePrintReceipt(item)} className="text-purple-600 h-7 md:h-8 w-7 md:w-8 p-0" title="Chek chop etish">
-                              <PrinterIcon className="h-3 w-3 md:h-4 md:w-4" />
-                            </Button>
-                            {item.payment && (
-                              <Button variant="ghost" size="sm" onClick={() => handleDelete(item.payment.id)} className="text-red-600 h-7 md:h-8 w-7 md:w-8 p-0" title="O'chirish">
-                                <XCircle className="h-3 w-3 md:h-4 md:w-4" />
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    )})}
-                  </tbody>
-                </table>
-              </div>
-              )}
-              {filteredItems.length > 0 && (
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-2 px-3 md:px-4 py-2 md:py-3 border-t border-gray-100">
-                  <p className="text-[10px] md:text-sm text-gray-500">
-                    {filteredItems.length} tadan {(page - 1) * pageSize + 1}-{Math.min(page * pageSize, filteredItems.length)} ko'rsatilmoqda
-                  </p>
-                  <div className="flex gap-0.5 md:gap-1 flex-wrap justify-center">
-                    <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)} className="h-7 md:h-8 text-[10px] md:text-sm px-1.5 md:px-3">
-                      Oldingi
-                    </Button>
-                    {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
-                      let p: number;
-                      if (totalPages <= 5) {
-                        p = i + 1;
-                      } else if (page <= 3) {
-                        p = i + 1;
-                      } else if (page >= totalPages - 2) {
-                        p = totalPages - 4 + i;
-                      } else {
-                        p = page - 2 + i;
-                      }
-                      return (
-                        <Button key={p} variant={page === p ? 'default' : 'outline'} size="sm" onClick={() => setPage(p)} className="h-7 md:h-8 text-[10px] md:text-sm min-w-[24px] md:min-w-[32px] px-1 md:px-2">
-                          {p}
-                        </Button>
-                      );
-                    })}
-                    <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)} className="h-7 md:h-8 text-[10px] md:text-sm px-1.5 md:px-3">
-                      Keyingi
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Bekor qilingan to'lovlar */}
-          <Card className="border-0 shadow-sm md:shadow-md">
-            <CardHeader className="pb-2 md:pb-3 px-3 md:px-6 pt-3 md:pt-4">
-              <div className="flex items-center justify-between">
-                <button onClick={() => { setShowCancelled(!showCancelled); if (!showCancelled && cancelledPayments.length === 0) loadCancelledPayments(); }}
-                  className="flex items-center gap-2 text-gray-600 hover:text-gray-900 transition-colors">
-                  <XCircle className="h-4 w-4 text-red-400" />
-                  <span className="font-medium text-sm">Bekor qilingan to'lovlar ({cancelledPayments.length})</span>
-                  <ChevronDown className={`h-4 w-4 transition-transform ${showCancelled ? 'rotate-180' : ''}`} />
-                </button>
-                {showCancelled && (
-                  <Button size="sm" variant="outline" onClick={() => { loadCancelledPayments(); }} className="h-7 text-xs border-gray-300">
-                    <RefreshCw className={`h-3 w-3 mr-1 ${cancelledLoading ? 'animate-spin' : ''}`} /> Yangilash
+              <EmptyState
+                icon={Wallet}
+                title={items.length === 0 ? `${monthNames[Number(filterMonth) - 1]} ${filterYear}: studentlar yoʻq` : 'Mos toʻlov topilmadi'}
+                text={items.length === 0 ? 'Bu oy uchun hisoblangan toʻlovlar yoʻq. Boshqa oyni tanlang.' : 'Holat, qidiruv yoki filtrlarni oʻzgartirib koʻring.'}
+              >
+                {items.length > 0 && (
+                  <Button variant="outline" size="sm" onClick={resetFilters}>
+                    Filtrlarni tozalash
                   </Button>
                 )}
+              </EmptyState>
+            ) : (
+              <div className={loading ? 'pointer-events-none opacity-60 transition-opacity' : 'transition-opacity'}>
+                <div className="hidden overflow-x-auto lg:block">
+                  <table className="kit-table">
+                    <thead>
+                      <tr>
+                        <th className="kit-idx">#</th>
+                        <th>Student</th>
+                        <th>Guruh</th>
+                        <th className="kit-num">Summa</th>
+                        <th className="kit-num">Toʻladi</th>
+                        <th className="kit-num">Qarz</th>
+                        <th>Holat</th>
+                        <th>Toʻlov</th>
+                        <th className="hidden xl:table-cell">Izoh</th>
+                        <th className="w-[200px]" aria-label="Amallar" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {paginatedItems.map((item: any, idx) => {
+                        const groupNames: string[] = item.group_names || (item.group?.name ? [item.group.name] : []);
+                        return (
+                          <tr key={`${item.student.id}-${item.month}-${item.year}`}>
+                            <td className="kit-idx">{(page - 1) * pageSize + idx + 1}</td>
+                            <td className="max-w-[240px]">
+                              <Link href={`/students/${item.student.id}`} className="group/name block min-w-0">
+                                <Person
+                                  first={item.student.first_name}
+                                  last={item.student.last_name}
+                                  seed={item.student.id}
+                                  size={32}
+                                  sub={formatPhoneUz(item.student.phone_number)}
+                                />
+                              </Link>
+                            </td>
+                            <td className="max-w-[180px]">
+                              {groupNames.length > 0 ? (
+                                <div className="space-y-0.5">
+                                  {groupNames.map((gn, gi) => (
+                                    <div key={gi} className="truncate text-[13px] text-[var(--muted-foreground)]">
+                                      {gn}
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="text-[var(--faint)]">—</span>
+                              )}
+                            </td>
+                            <td className="kit-num whitespace-nowrap font-medium">{som(item.monthly_price)}</td>
+                            <td className="kit-num whitespace-nowrap">
+                              {item.paid_amount > 0 ? (
+                                <span className="text-[color-mix(in_oklab,var(--ok)_85%,var(--foreground))]">{som(item.paid_amount)}</span>
+                              ) : (
+                                <span className="text-[var(--faint)]">0</span>
+                              )}
+                            </td>
+                            <td className="kit-num whitespace-nowrap">
+                              {item.debt > 0 ? (
+                                <span className="font-semibold text-[var(--bad)]">{som(item.debt)}</span>
+                              ) : (
+                                <span className="text-[var(--faint)]">—</span>
+                              )}
+                            </td>
+                            <td>
+                              <div className="flex flex-col items-start gap-1">
+                                {statusChip(item.status)}
+                                {item.overdue_lessons > 0 && (
+                                  <span className="tabular whitespace-nowrap text-[11.5px] font-medium text-[var(--warn)]">{item.overdue_lessons} dars kechikdi</span>
+                                )}
+                              </div>
+                            </td>
+                            <td>
+                              {item.payment?.paid_at ? (
+                                <div className="flex flex-col items-start gap-1" title={`Toʻlangan: ${formatDateTime(item.payment.paid_at)}${item.payment.updated_at ? `\nYangilangan: ${formatDateTime(item.payment.updated_at)}` : ''}`}>
+                                  <div className="flex items-center gap-1.5">
+                                    {typeChip(item.payment?.payment_type)}
+                                    {isAdvance(item) && <Chip tone="violet">Oldindan</Chip>}
+                                  </div>
+                                  <span className="tabular whitespace-nowrap text-[12px] text-[var(--faint)]">{formatDateShort(item.payment.paid_at)}</span>
+                                </div>
+                              ) : (
+                                <span className="text-[var(--faint)]">—</span>
+                              )}
+                            </td>
+                            <td className="hidden max-w-[160px] xl:table-cell">
+                              {item.payment ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setNoteDialog({ paymentId: item.payment.id, note: item.payment.note || '' })}
+                                  title={item.payment.note || 'Izoh qoʻshish'}
+                                  className="group/note flex w-full min-w-0 items-center gap-1.5 rounded-[8px] px-1.5 py-1 text-left text-[12.5px] text-[var(--muted-foreground)] transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_5%,transparent)] hover:text-[var(--foreground)]"
+                                >
+                                  <span className="truncate">{item.payment.note || <span className="text-[var(--faint)]">Izoh…</span>}</span>
+                                  <Pencil className="size-3 shrink-0 opacity-0 transition-opacity group-hover/note:opacity-60" />
+                                </button>
+                              ) : (
+                                <span className="text-[var(--faint)]">—</span>
+                              )}
+                            </td>
+                            <td>{rowActions(item)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="lg:hidden">
+                  {paginatedItems.map((item: any) => {
+                    const groupNames: string[] = item.group_names || (item.group?.name ? [item.group.name] : []);
+                    return (
+                      <div key={`${item.student.id}-${item.month}-${item.year}`} className="kit-row">
+                        <div className="flex items-start gap-3">
+                          <Link href={`/students/${item.student.id}`} className="min-w-0 flex-1">
+                            <Person
+                              first={item.student.first_name}
+                              last={item.student.last_name}
+                              seed={item.student.id}
+                              size={40}
+                              sub={groupNames.join(', ') || formatPhoneUz(item.student.phone_number)}
+                            />
+                          </Link>
+                          <div className="text-right">
+                            <div className="tabular text-[15px] font-semibold leading-tight">{som(item.monthly_price)}</div>
+                            {item.debt > 0 && <div className="tabular mt-0.5 text-[12px] font-medium text-[var(--bad)]">qarz {formatSum(item.debt)}</div>}
+                          </div>
+                        </div>
+                        <div className="mt-2.5 flex items-center justify-between gap-2 pl-[52px]">
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                            {statusChip(item.status)}
+                            {item.payment?.payment_type && typeChip(item.payment.payment_type)}
+                            {item.payment?.paid_at && (
+                              <span className="tabular text-[12px] text-[var(--faint)]">{formatDateShort(item.payment.paid_at, false)}</span>
+                            )}
+                          </div>
+                          <div className="-mr-1 shrink-0">{rowActions(item)}</div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <Pager
+                  page={page}
+                  totalPages={totalPages}
+                  onPage={(p) => setPage(Math.min(Math.max(1, p), totalPages))}
+                  summary={`${from}–${to} / ${groupedRows.length}`}
+                />
               </div>
-            </CardHeader>
+            )}
+          </Panel>
+
+          {/* Cancelled payments, folded away until asked for. */}
+          <Panel index={4}>
+            <div className="flex items-center gap-2 px-4 py-3 md:px-5">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCancelled(!showCancelled);
+                  if (!showCancelled && cancelledPayments.length === 0) loadCancelledPayments();
+                }}
+                aria-expanded={showCancelled}
+                className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+              >
+                <span className="grid size-7 shrink-0 place-items-center rounded-[9px] bg-[color-mix(in_oklab,var(--bad)_11%,transparent)] text-[var(--bad)]">
+                  <XCircle className="size-4" />
+                </span>
+                <span className="text-[14px] font-semibold">Bekor qilingan toʻlovlar</span>
+                {cancelledPayments.length > 0 && <span className="tabular text-[13px] text-[var(--faint)]">{cancelledPayments.length}</span>}
+                <ChevronDown className={`ml-1 size-4 text-[var(--faint)] transition-transform duration-200 ${showCancelled ? 'rotate-180' : ''}`} />
+              </button>
+              {showCancelled && (
+                <IconButton label="Yangilash" onClick={() => loadCancelledPayments()} disabled={cancelledLoading}>
+                  <RefreshCw className={cancelledLoading ? 'animate-spin' : ''} />
+                </IconButton>
+              )}
+            </div>
             {showCancelled && (
-              <CardContent className="px-3 md:px-6 pb-3 md:pb-4">
+              <div className="lg-materialize border-t border-[var(--border)]">
                 {cancelledLoading ? (
-                  <div className="space-y-2">
-                    {[1,2,3].map(i => <Skeleton key={i} className="h-10 w-full rounded-lg" />)}
-                  </div>
+                  <TableSkeleton rows={3} cols={5} />
                 ) : cancelledPayments.length === 0 ? (
-                  <div className="text-center py-6 text-gray-400 text-sm">Bekor qilingan to'lovlar mavjud emas</div>
+                  <div className="px-5 py-8 text-center text-[13.5px] text-[var(--faint)]">Bekor qilingan toʻlovlar yoʻq</div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-xs md:text-sm">
-                      <thead className="bg-gray-50">
+                    <table className="kit-table">
+                      <thead>
                         <tr>
-                          <th className="text-left p-2 md:p-3 text-gray-600 font-medium">#</th>
-                          <th className="text-left p-2 md:p-3 text-gray-600 font-medium">Student</th>
-                          <th className="text-left p-2 md:p-3 text-gray-600 font-medium">Guruh</th>
-                          <th className="text-center p-2 md:p-3 text-gray-600 font-medium">Oy</th>
-                          <th className="text-right p-2 md:p-3 text-gray-600 font-medium">Summa</th>
-                          <th className="text-center p-2 md:p-3 text-gray-600 font-medium">Holat</th>
-                          <th className="text-center p-2 md:p-3 text-gray-600 font-medium">To'lov turi</th>
-                          <th className="text-center p-2 md:p-3 text-gray-600 font-medium">Bekor qilingan</th>
-                          <th className="text-left p-2 md:p-3 text-gray-600 font-medium">Izoh</th>
+                          <th className="kit-idx">#</th>
+                          <th>Student</th>
+                          <th>Guruh</th>
+                          <th>Oy</th>
+                          <th className="kit-num">Summa</th>
+                          <th>Turi</th>
+                          <th>Bekor qilingan</th>
+                          <th>Izoh</th>
                         </tr>
                       </thead>
                       <tbody>
                         {cancelledPayments.map((p, idx) => (
-                          <tr key={p.id} className="border-b border-gray-100 hover:bg-red-50/40">
-                            <td className="p-2 md:p-3 text-gray-400 font-mono">{idx + 1}</td>
-                            <td className="p-2 md:p-3">
-                              <p className="font-medium text-gray-700 text-xs md:text-sm">
-                                {p.student?.first_name} {p.student?.last_name}
-                              </p>
-                              <div className="text-[10px] md:text-xs text-gray-400">{p.student?.phone_number}</div>
+                          <tr key={p.id}>
+                            <td className="kit-idx">{idx + 1}</td>
+                            <td className="max-w-[220px]">
+                              <Person first={p.student?.first_name} last={p.student?.last_name} seed={p.id} size={30} sub={formatPhoneUz(p.student?.phone_number)} />
                             </td>
-                            <td className="p-2 md:p-3 text-gray-500 text-xs md:text-sm">{p.group?.name || '-'}</td>
-                            <td className="p-2 md:p-3 text-center text-gray-600 text-xs md:text-sm">{monthNames[p.month - 1]} {p.year}</td>
-                            <td className="p-2 md:p-3 text-right font-medium text-red-500 text-xs md:text-sm">{Number(p.amount).toLocaleString()} so'm</td>
-                            <td className="p-2 md:p-3 text-center">{statusBadge(p.status)}</td>
-                            <td className="p-2 md:p-3 text-center">
-                              {p.payment_type ? (
-                                <Badge className={`${paymentTypeLabel(p.payment_type).class} text-[10px] md:text-xs px-1.5 py-0.5 border`}>
-                                  {paymentTypeLabel(p.payment_type).label}
-                                </Badge>
-                              ) : '-'}
+                            <td className="text-[13px] text-[var(--muted-foreground)]">{p.group?.name || '—'}</td>
+                            <td className="whitespace-nowrap text-[13px]">
+                              {monthNames[p.month - 1]} {p.year}
                             </td>
-                            <td className="p-2 md:p-3 text-center text-[10px] md:text-xs text-gray-500">{formatDateTime(p.cancelled_at)}</td>
-                            <td className="p-2 md:p-3 text-left text-[10px] md:text-xs text-gray-500 max-w-[100px] truncate">{p.note || '-'}</td>
+                            <td className="kit-num whitespace-nowrap font-medium text-[var(--muted-foreground)] line-through decoration-[color-mix(in_oklab,var(--bad)_60%,transparent)]">
+                              {som(Number(p.amount))}
+                            </td>
+                            <td>{typeChip(p.payment_type)}</td>
+                            <td className="tabular whitespace-nowrap text-[12.5px] text-[var(--muted-foreground)]">{formatDateTime(p.cancelled_at)}</td>
+                            <td className="max-w-[160px] truncate text-[12.5px] text-[var(--muted-foreground)]" title={p.note || ''}>
+                              {p.note || '—'}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
                 )}
-              </CardContent>
+              </div>
             )}
-          </Card>
+          </Panel>
+        </PageShell>
 
           {/* Create Payment Dialog - YANGI SISTEMA */}
           <Dialog open={showCreateModal} onOpenChange={setShowCreateModal}>
@@ -1549,7 +1530,7 @@ export default function PaymentsPage() {
                             .reduce((acc: number, d: any) => acc + Number(d.amount), 0);
                           setMultiPayAmount(String(sum));
                           setShowMultiPayModal(true);
-                        }} className="h-7 text-[10px] bg-blue-600 hover:bg-blue-700 text-white">
+                        }} className="h-7 text-[10px]">
                           {selectedDebtIds.size} ta to'lash
                         </Button>
                       )}
@@ -1859,7 +1840,7 @@ export default function PaymentsPage() {
                     <Button
                       onClick={handlePaySelectedDebts}
                       size="sm"
-                      className="flex-1 bg-green-600 hover:bg-green-700 text-white text-xs h-8"
+                      className="flex-1  text-xs h-8"
                     >
                       <CheckCircle className="h-3 w-3 mr-1" />
                       To'lovni qabul qilish
@@ -1959,7 +1940,7 @@ export default function PaymentsPage() {
               <Button variant="outline" size="sm" onClick={() => setShowMultiPayModal(false)} className="h-8 text-xs">
                 Bekor qilish
               </Button>
-              <Button size="sm" onClick={handleMultiPay} className="h-8 text-xs bg-green-600 hover:bg-green-700 text-white">
+              <Button size="sm" onClick={handleMultiPay} className="h-8 text-xs ">
                 <CheckCircle className="h-3 w-3 mr-1" /> To'lovni qabul qilish
               </Button>
             </DialogFooter>
@@ -2047,7 +2028,7 @@ export default function PaymentsPage() {
               <Button variant="outline" size="sm" onClick={() => setShowMultiPayConfirm(false)} className="h-8 text-xs">
                 Bekor qilish
               </Button>
-              <Button size="sm" onClick={confirmHandler} disabled={multiPayLoading} className="h-8 text-xs bg-green-600 hover:bg-green-700 text-white">
+              <Button size="sm" onClick={confirmHandler} disabled={multiPayLoading} className="h-8 text-xs ">
                 {multiPayLoading ? (
                   <><Loader2 className="h-3 w-3 mr-1 animate-spin" /> To'lanmoqda...</>
                 ) : (
@@ -2086,7 +2067,7 @@ export default function PaymentsPage() {
                     setNoteDialog(null);
                     loadData();
                   } catch { toast.error("Xatolik"); }
-                }} className="h-8 text-xs bg-blue-600 hover:bg-blue-700 text-white">
+                }} className="h-8 text-xs">
                   Saqlash
                 </Button>
               </div>
