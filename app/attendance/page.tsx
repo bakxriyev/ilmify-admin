@@ -18,6 +18,8 @@ import { attendanceApi, type MonthlyStats, type AttendanceCell } from '@/service
 import { paymentsApi } from '@/services/paymentsApi';
 import toast from 'react-hot-toast';
 import { StudentFinance } from '@/components/finance/StudentFinance';
+import { Avatar } from '@/components/kit';
+import { studentPhoto } from '@/lib/photos';
 
 /* -------------------------------------------------------------------------- */
 /* Types, helpers                                                             */
@@ -33,7 +35,6 @@ const MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avg
 const weekdayFmt = new Intl.DateTimeFormat('uz-UZ', { weekday: 'short' });
 const sumFmt = new Intl.NumberFormat('uz-UZ');
 const formatSum = (n: number) => sumFmt.format(Math.floor(Number(n) || 0));
-const initials = (f = '', l = '') => `${f.charAt(0)}${l.charAt(0)}`.toUpperCase();
 const teacherName = (g: Group) =>
   g.mainTeacher ? `${g.mainTeacher.first_name} ${g.mainTeacher.last_name}` : g.teacher_id ? `ID: ${g.teacher_id}` : '—';
 const parentPhone = (student: any): string =>
@@ -578,12 +579,7 @@ const StudentRow = memo(function StudentRow({
           onClick={() => onOpenStudent(rel)}
           className="flex w-full items-center gap-2.5 px-4 py-2 text-left transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]"
         >
-          <span className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-[linear-gradient(160deg,#4f9bff,#0a6cff)] text-[11.5px] font-semibold text-white">
-            {s.photo ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={s.photo} alt="" loading="lazy" className="size-full object-cover" />
-            ) : initials(s.first_name, s.last_name)}
-          </span>
+          <Avatar src={studentPhoto(s.photo)} first={s.first_name} last={s.last_name} seed={s.id} size={32} />
           <span className="min-w-0">
             <span className="flex items-center gap-1">
               <span className="block max-w-[150px] truncate text-[13.5px] font-medium">{s.first_name} {s.last_name}</span>
@@ -746,7 +742,8 @@ function StudentDialog({
         {s && (
           <>
             <DialogHeader>
-              <DialogTitle>
+              <DialogTitle className="flex items-center gap-3">
+                <Avatar src={studentPhoto(s.photo)} first={s.first_name} last={s.last_name} seed={s.id} size={56} />
                 <Link href={`/students/${s.id}`} className="hover:text-[var(--accent-ink)] hover:underline underline-offset-4">
                   {s.first_name} {s.last_name}
                 </Link>

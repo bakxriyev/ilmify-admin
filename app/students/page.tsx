@@ -59,6 +59,7 @@ import * as XLSX from 'xlsx';
 import { studentsApi, type Student, type GetAllStudentsParams } from '../../services/studentApi';
 import toast from 'react-hot-toast';
 import { useBranch } from '@/lib/branch';
+import { studentPhoto } from '@/lib/photos';
 
 interface FilterParams {
   page: number;
@@ -525,8 +526,7 @@ export default function StudentsPage() {
   const ageActive = ageFilter.min != null || ageFilter.max != null;
   const tagBranch = (id?: number | string | null) => (br.isAll && br.multi ? br.nameOf(id) : null);
   const extraFilters = (ageActive ? 1 : 0) + (phoneFilterEmpty ? 1 : 0);
-  const photoUrl = (s: Student) =>
-    s.photo ? `${process.env.NEXT_PUBLIC_BACKEND_URL}/uploads/students/${s.photo}` : null;
+  const photoUrl = (s: Student) => studentPhoto(s.photo);
   const activeGroups = (s: Student) =>
     ((s as any).group_students || []).filter((gs: any) => !gs.left_date);
   const from = totalStudents === 0 ? 0 : (filters.page - 1) * filters.limit + 1;

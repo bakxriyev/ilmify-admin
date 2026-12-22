@@ -27,6 +27,7 @@ import { attendanceApi } from '@/services/attendanceApi';
 import { useBranch } from '@/lib/branch';
 import api from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { studentPhoto } from '@/lib/photos';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -157,7 +158,7 @@ export default function StudentDetailPage() {
   const paidTotal = Number(debtData?.paid_total || 0);
   const parents = (student?.parent_links || []).map((pl: any) => pl.parent).filter(Boolean);
   const joinedAt = activeGs.map((g: any) => g.joined_date).filter(Boolean).sort()[0];
-  const photo = student?.photo ? `${process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_API_URL}/uploads/students/${student.photo}` : null;
+  const photo = studentPhoto(student?.photo);
   const branchName = br.nameOf(student?.branch_id);
 
   /* ----------------------------------------------------------------------- */

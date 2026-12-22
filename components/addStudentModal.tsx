@@ -15,6 +15,7 @@ import { studentsApi, type Student } from '@/services/studentApi';
 import { groupStudentsApi } from '@/services/groupStudentApi';
 import { cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
+import { studentPhoto } from '@/lib/photos';
 
 interface AddStudentsModalProps {
   open: boolean;
@@ -404,7 +405,7 @@ export default function AddStudentsModal({
                       className="mt-2 size-4 shrink-0 cursor-pointer accent-[var(--accent)]"
                     />
                     <Avatar
-                      src={student.photo}
+                      src={studentPhoto(student.photo)}
                       first={student.first_name}
                       last={student.last_name}
                       seed={student.id}

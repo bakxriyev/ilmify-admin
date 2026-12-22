@@ -51,6 +51,7 @@ import { GroupCalendarSheet } from '@/components/groups/GroupCalendarSheet';
 import { DayOffDialog } from '@/components/groups/DayOffDialog';
 import { forgetGroups } from '@/components/groups/shared';
 import { useBranch } from '@/lib/branch';
+import { teacherPhoto } from '@/lib/photos';
 
 const PARITY_OPTIONS = [
   { value: 'all', label: 'Barchasi' },
@@ -514,7 +515,7 @@ export default function GroupsListPage() {
                           : 'border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--border-strong)] hover:text-[var(--foreground)]',
                       )}
                     >
-                      <Avatar src={t.photo || null} first={t.first_name} last={t.last_name} seed={`t${t.id}`} size={24} />
+                      <Avatar src={teacherPhoto(t.photo)} first={t.first_name} last={t.last_name} seed={`t${t.id}`} size={24} />
                       <span className="whitespace-nowrap">
                         {t.first_name} {t.last_name}
                       </span>
@@ -588,7 +589,7 @@ export default function GroupsListPage() {
                           <td className="max-w-[230px]">
                             {group.mainTeacher ? (
                               <Person
-                                src={group.mainTeacher.photo || null}
+                                src={teacherPhoto(group.mainTeacher.photo)}
                                 first={group.mainTeacher.first_name}
                                 last={group.mainTeacher.last_name}
                                 seed={`t${group.mainTeacher.id}`}

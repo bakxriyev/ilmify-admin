@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { studentPhoto } from '@/lib/photos';
 
 export interface StudentFormData {
   first_name: string;
@@ -46,7 +47,7 @@ export default function StudentForm({
 
   const [photoPreview, setPhotoPreview] = useState<string | null>(
     typeof initialData?.photo === 'string'
-      ? `${process.env.NEXT_PUBLIC_BACKEND_URL}/uploads/students/${initialData.photo}`
+      ? studentPhoto(initialData.photo)
       : null
   );
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});

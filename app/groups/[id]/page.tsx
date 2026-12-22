@@ -40,6 +40,7 @@ import { teachersApi, type Teacher } from '@/services/teachersApi';
 import AddStudentsModal from '@/components/addStudentModal';
 import GenerateLessonsModal from '@/components/generateLessonsModal';
 import toast from 'react-hot-toast';
+import { studentPhoto, teacherPhoto } from '@/lib/photos';
 
 const UZ_MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
 const UZ_MONTHS_SHORT = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt', 'noy', 'dek'];
@@ -1097,7 +1098,7 @@ export default function GroupDetailPage() {
                           <div key={`${label}-${t.id}`}>
                             <p className="mb-2 text-[12.5px] font-medium text-[var(--muted-foreground)]">{label}</p>
                             <Person
-                              src={t.photo}
+                              src={teacherPhoto(t.photo)}
                               first={t.first_name}
                               last={t.last_name}
                               seed={t.id}
@@ -1361,7 +1362,7 @@ export default function GroupDetailPage() {
                                   <td className="tabular px-4 py-3 text-[12.5px] text-[var(--faint)]">{startIndex + i + 1}</td>
                                   <td className="px-4 py-3">
                                     <Link href={`/students/${sid}`} className="group flex min-w-0 items-center gap-3">
-                                      <Avatar src={s.photo} first={s.first_name} last={s.last_name} seed={sid} size={34} />
+                                      <Avatar src={studentPhoto(s.photo)} first={s.first_name} last={s.last_name} seed={sid} size={34} />
                                       <span className="min-w-0">
                                         <span className="block truncate text-[13.5px] font-semibold text-[var(--foreground)] group-hover:underline">
                                           {s.first_name} {s.last_name}
@@ -1393,7 +1394,7 @@ export default function GroupDetailPage() {
                           return (
                             <div key={String(rel.id)} className="p-4">
                               <div className="flex items-start gap-3">
-                                <Avatar src={s.photo} first={s.first_name} last={s.last_name} seed={sid} size={38} />
+                                <Avatar src={studentPhoto(s.photo)} first={s.first_name} last={s.last_name} seed={sid} size={38} />
                                 <div className="min-w-0 flex-1">
                                   <Link href={`/students/${sid}`} className="block truncate text-[14px] font-semibold text-[var(--foreground)] hover:underline">
                                     {s.first_name} {s.last_name}
@@ -1437,7 +1438,7 @@ export default function GroupDetailPage() {
                                   <td className="tabular px-4 py-3 text-[12.5px] text-[var(--faint)]">{startIndex + i + 1}</td>
                                   <td className="px-4 py-3">
                                     <Link href={`/students/${sid}`} className="group flex min-w-0 items-center gap-3">
-                                      <Avatar src={s.photo} first={s.first_name} last={s.last_name} seed={sid} size={34} />
+                                      <Avatar src={studentPhoto(s.photo)} first={s.first_name} last={s.last_name} seed={sid} size={34} />
                                       <span className="min-w-0">
                                         <span className="block truncate text-[13.5px] font-semibold text-[var(--foreground)] group-hover:underline">
                                           {s.first_name} {s.last_name}
@@ -1465,7 +1466,7 @@ export default function GroupDetailPage() {
                           return (
                             <div key={String(rel.id)} className="p-4">
                               <div className="flex items-start gap-3">
-                                <Avatar src={s.photo} first={s.first_name} last={s.last_name} seed={sid} size={38} />
+                                <Avatar src={studentPhoto(s.photo)} first={s.first_name} last={s.last_name} seed={sid} size={38} />
                                 <div className="min-w-0 flex-1">
                                   <Link href={`/students/${sid}`} className="block truncate text-[14px] font-semibold text-[var(--foreground)] hover:underline">
                                     {s.first_name} {s.last_name}
@@ -1789,7 +1790,7 @@ export default function GroupDetailPage() {
                             <td className="sticky left-0 z-10 border-b border-r border-[var(--border)] bg-[var(--card)] px-4 py-2">
                               <div className="flex items-center gap-1">
                                 <Link href={`/students/${sid}`} className="flex min-w-0 flex-1 items-center gap-2.5 hover:underline">
-                                  <Avatar src={s.photo} first={s.first_name} last={s.last_name} seed={sid} size={28} />
+                                  <Avatar src={studentPhoto(s.photo)} first={s.first_name} last={s.last_name} seed={sid} size={28} />
                                   <span className="min-w-0">
                                     <span className="block max-w-[130px] truncate text-[13px] font-medium text-[var(--foreground)]">
                                       {s.last_name} {s.first_name}
