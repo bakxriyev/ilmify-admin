@@ -1,486 +1,502 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
-import {
-  Bell, Settings, BarChart3, Save, Loader2, Clock, MessageSquare,
-  CheckCircle, XCircle, PhoneOff, Calendar, ToggleRight, Send,
-  AlertTriangle, Info, RefreshCw, Smartphone,
-} from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Switch } from '@/components/ui/switch';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Loader2, PhoneOff, Plus, RefreshCw, Save, Send, X, XCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Layout from '@/components/Layout';
-import { PageLoader } from '@/components/kit';
-import { autoNotificationApi } from '../../services/autoNotificationApi';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { PageHeader, PageLoader, PageShell } from '@/components/kit';
+import { autoNotificationApi, type ReminderConfig, type ReminderLog, type ReminderPreview } from '@/services/autoNotificationApi';
+import { PRESETS, VARIABLES, renderReminder, type Stage } from '@/lib/reminderTemplates';
 import { smsApi } from '@/services/smsApi';
+import { apiError } from '@/services/superApi';
+import { cn } from '@/lib/utils';
 
-function getCenterId(): number | null {
+const STAGES: Array<{ id: Stage; label: string; key: 'template_before' | 'template_due' | 'message_template' }> = [
+  { id: 'before', label: 'Oldindan eslatma', key: 'template_before' },
+  { id: 'due', label: 'To‘lov kuni', key: 'template_due' },
+  { id: 'overdue', label: 'Kechikkanda', key: 'message_template' },
+];
+const RECIPIENTS = [
+  ['to_student', 'O‘quvchining o‘ziga', 'Botga o‘quvchi sifatida kirgan bo‘lsa'],
+  ['to_parents', 'Ota-onaga', 'Botga ota-ona sifatida kirgan bo‘lsa'],
+  ['to_family', 'Oila guruhiga', 'Bot qo‘shilgan oila guruhlari'],
+  ['to_class', 'O‘quv guruhiga', 'Qarzdorlar ro‘yxati bitta xabar bo‘lib boradi — uni guruhdagilar hammasi ko‘radi'],
+] as const;
+/** Shown in the live preview while nobody owes anything. */
+const SAMPLE: Record<string, string> = {
+  toliq_ism: 'Aliyev Vali', ism: 'Vali', familiya: 'Aliyev', markaz: 'O‘quv markaz', guruh: 'Ingliz tili A1', summa: '400 000',
+  oylar: 'Yanvar 2027', oy: 'Yanvar', kun: '5', muddat: '1-yanvar', qachon: 'ertaga', tel: '+998901234567',
+};
+
+const som = (n: number) => `${Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} so‘m`;
+const stamp = (d: string) => new Date(d).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '');
+
+type Form = Omit<ReminderConfig, 'send_times'> & { times: string[] };
+
+function toForm(c: ReminderConfig): Form {
+  let times: string[] = [];
   try {
-    const admin = JSON.parse(localStorage.getItem('admin') || '{}');
-    return admin.center_id || null;
-  } catch { return null; }
+    times = JSON.parse(c.send_times || '[]');
+  } catch {
+    /* an unreadable list is shown as empty */
+  }
+  const { send_times: _times, ...rest } = c;
+  return { ...rest, contact_phones: c.contact_phones || '', times };
+}
+
+function Card({ step, title, hint, children }: { step?: number; title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <section className="lg-surface rounded-[22px] p-4 md:p-5">
+      <div className="mb-3 flex items-start gap-3">
+        {step != null && <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[13px] font-semibold text-[var(--accent)]">{step}</span>}
+        <div>
+          <h2 className="text-[16px] font-semibold leading-7">{title}</h2>
+          {hint && <p className="text-[13px] text-[var(--muted-foreground)]">{hint}</p>}
+        </div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Toggle({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-4 py-2.5">
+      <span className="min-w-0">
+        <span className="block text-[14px] font-medium">{label}</span>
+        {hint && <span className="block text-[12.5px] text-[var(--muted-foreground)]">{hint}</span>}
+      </span>
+      <Switch checked={checked} onCheckedChange={onChange} />
+    </label>
+  );
+}
+
+function NumberField({ label, hint, value, min, max, onChange }: { label: string; hint: string; value: number; min: number; max: number; onChange: (n: number) => void }) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-[13px] font-medium">{label}</span>
+      <Input
+        type="number"
+        min={min}
+        max={max}
+        value={Number.isNaN(value) ? '' : value}
+        onChange={(e) => onChange(e.target.value === '' ? NaN : Number(e.target.value))}
+      />
+      <span className="mt-1 block text-[12px] text-[var(--muted-foreground)]">{hint}</span>
+    </label>
+  );
 }
 
 export default function AutoNotificationPage() {
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [testing, setTesting] = useState(false);
-  const [centerId, setCenterId] = useState<number | null>(null);
-
-  // Config state
-  const [enabled, setEnabled] = useState(false);
-  const [sendTelegram, setSendTelegram] = useState(true);
-  const [sendTimes, setSendTimes] = useState<string[]>(['09:00', '14:00', '20:00']);
-  const [messageTemplate, setMessageTemplate] = useState('');
-  const [timeInput, setTimeInput] = useState('');
-
-  // SMS config state
-  const [sendSms, setSendSms] = useState(false);
-  const [smsTemplateCategory, setSmsTemplateCategory] = useState('debt_reminder');
+  const [centerId, setCenterId] = useState(0);
+  const [form, setForm] = useState<Form | null>(null);
+  const [saved, setSaved] = useState('');
+  const [preview, setPreview] = useState<ReminderPreview | null>(null);
+  const [previewFailed, setPreviewFailed] = useState('');
+  const [tab, setTab] = useState<'setup' | 'who' | 'history'>('setup');
+  const [stage, setStage] = useState<Stage>('overdue');
+  const [time, setTime] = useState('');
+  const [busy, setBusy] = useState<'' | 'save' | 'send'>('');
+  const [confirm, setConfirm] = useState(false);
+  const [failed, setFailed] = useState('');
   const [smsTemplates, setSmsTemplates] = useState<Array<{ id: string; title: string }>>([]);
+  const [logs, setLogs] = useState<{ data: ReminderLog[]; total: number } | null>(null);
+  const [stats, setStats] = useState<Awaited<ReturnType<typeof autoNotificationApi.getStats>> | null>(null);
+  const [page, setPage] = useState(1);
+  const area = useRef<HTMLTextAreaElement>(null);
 
-  // Stats state
-  const [stats, setStats] = useState<any>(null);
-  const [logs, setLogs] = useState<any[]>([]);
-  const [logPage, setLogPage] = useState(1);
-  const [logTotal, setLogTotal] = useState(0);
-
-  const loadConfig = useCallback(async () => {
+  const loadPreview = useCallback(async (cid: number) => {
+    setPreview(null);
+    setPreviewFailed('');
     try {
-      setLoading(true);
-      const cid = getCenterId();
-      if (!cid) { toast.error('Markaz aniqlanmadi'); return; }
-      setCenterId(cid);
-
-      const [configRes, statsRes, templatesRes] = await Promise.all([
-        autoNotificationApi.getConfig(cid),
-        autoNotificationApi.getStats(cid),
-        smsApi.getTemplates().catch(() => []),
-      ]);
-      setSmsTemplates(templatesRes || []);
-      const config = configRes.data;
-      setEnabled(config.enabled);
-      setSendTelegram(config.send_telegram);
-      setSendSms(config.send_sms || false);
-      setSmsTemplateCategory(config.sms_template_category || 'debt_reminder');
-      setMessageTemplate(config.message_template || '');
-      try {
-        setSendTimes(JSON.parse(config.send_times || '[]'));
-      } catch { setSendTimes(['09:00', '14:00', '20:00']); }
-      setStats(statsRes.data);
-    } catch (err: any) {
-      toast.error('Ma\'lumotlarni yuklashda xatolik');
-    } finally {
-      setLoading(false);
+      setPreview(await autoNotificationApi.preview(cid));
+    } catch (e) {
+      setPreviewFailed(apiError(e, 'Qarzdorlar ro‘yxatini hisoblab bo‘lmadi'));
     }
   }, []);
 
-  useEffect(() => { loadConfig(); }, [loadConfig]);
-
-  const loadLogs = async (page = 1) => {
-    if (!centerId) return;
+  const load = useCallback(async () => {
     try {
-      const res = await autoNotificationApi.getLogs(centerId, page, 50);
-      setLogs(res.data.data);
-      setLogTotal(res.data.total);
-      setLogPage(page);
-    } catch { /* ignore */ }
+      const cid = Number(JSON.parse(localStorage.getItem('admin') || '{}').center_id) || 0;
+      if (!cid) return setFailed('Markaz aniqlanmadi');
+      setCenterId(cid);
+      const f = toForm(await autoNotificationApi.getConfig(cid));
+      setForm(f);
+      setSaved(JSON.stringify(f));
+      setFailed('');
+      void loadPreview(cid);
+      smsApi.getTemplates().then((t) => setSmsTemplates(t || [])).catch(() => undefined);
+    } catch (e) {
+      setFailed(apiError(e, 'Sozlamalarni yuklab bo‘lmadi'));
+    }
+  }, [loadPreview]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const loadHistory = useCallback(async (cid: number, p: number) => {
+    try {
+      const [l, s] = await Promise.all([autoNotificationApi.getLogs(cid, p), autoNotificationApi.getStats(cid)]);
+      setLogs(l);
+      setStats(s);
+    } catch (e) {
+      toast.error(apiError(e, 'Tarixni yuklab bo‘lmadi'));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (tab === 'history' && centerId) void loadHistory(centerId, page);
+  }, [tab, centerId, page, loadHistory]);
+
+  if (!form) {
+    return (
+      <Layout>
+        {failed ? (
+          <PageShell>
+            <p className="py-16 text-center text-[14px] text-[var(--bad)]">{failed}</p>
+          </PageShell>
+        ) : (
+          <PageLoader />
+        )}
+      </Layout>
+    );
+  }
+
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
+  const dirty = JSON.stringify(form) !== saved;
+  const current = STAGES.find((s) => s.id === stage)!;
+  const text = form[current.key] || '';
+  const example = preview?.debtors.find((d) => d.stage === stage)?.vars ?? {
+    ...SAMPLE,
+    markaz: preview?.center || SAMPLE.markaz,
+    admin_tel: form.contact_phones || preview?.contacts || '+998901112233',
   };
+  const connected = (r: ReminderPreview['debtors'][number]['recipients']) => r.student + r.parent + r.family > 0;
+  const unconnected = preview?.debtors.filter((d) => !connected(d.recipients)).length ?? 0;
 
-  const handleSave = async () => {
-    if (!centerId) return;
+  const save = async () => {
+    setBusy('save');
     try {
-      setSaving(true);
-      await autoNotificationApi.updateConfig(centerId, {
-        enabled,
-        send_telegram: sendTelegram,
-        send_sms: sendSms,
-        sms_template_category: smsTemplateCategory,
-        send_times: sendTimes,
-        message_template: messageTemplate,
-      });
-      toast.success('Sozlamalar saqlandi');
-      const statsRes = await autoNotificationApi.getStats(centerId);
-      setStats(statsRes.data);
-    } catch {
-      toast.error('Saqlashda xatolik');
+      const { times, ...rest } = form;
+      const f = toForm(await autoNotificationApi.updateConfig(centerId, { ...rest, send_times: times }));
+      setForm(f);
+      setSaved(JSON.stringify(f));
+      toast.success('Saqlandi');
+      void loadPreview(centerId);
+    } catch (e) {
+      toast.error(apiError(e, 'Saqlashda xatolik'));
     } finally {
-      setSaving(false);
+      setBusy('');
     }
   };
 
-  const handleTestSend = async () => {
-    if (!centerId) return;
+  const sendNow = async () => {
+    setConfirm(false);
+    setBusy('send');
     try {
-      setTesting(true);
-      const res = await autoNotificationApi.triggerManual(centerId);
-      if (res.data?.success) {
-        toast.success(res.data?.message || 'Test jo\'natildi');
-      } else {
-        toast.error(res.data?.message || 'Jo\'natishda xatolik');
-      }
-      loadLogs(1);
-      const statsRes = await autoNotificationApi.getStats(centerId);
-      setStats(statsRes.data);
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Test jo\'natishda xatolik');
+      const r = await autoNotificationApi.triggerManual(centerId);
+      toast.success(r.message, { duration: 8000 });
+      setPage(1);
+      if (tab === 'history') void loadHistory(centerId, 1);
+    } catch (e) {
+      toast.error(apiError(e, 'Yuborishda xatolik'));
     } finally {
-      setTesting(false);
+      setBusy('');
     }
   };
 
   const addTime = () => {
-    if (!timeInput) return;
-    if (sendTimes.includes(timeInput)) { toast.error('Bu vaqt allaqachon qo\'shilgan'); return; }
-    setSendTimes([...sendTimes, timeInput].sort());
-    setTimeInput('');
+    if (!time) return;
+    if (form.times.includes(time)) return void toast.error('Bu vaqt qo‘shilgan');
+    set('times', [...form.times, time].sort());
+    setTime('');
   };
 
-  const removeTime = (t: string) => {
-    setSendTimes(sendTimes.filter(v => v !== t));
+  const insert = (name: string) => {
+    const el = area.current;
+    const at = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? at;
+    set(current.key, `${text.slice(0, at)}{${name}}${text.slice(end)}`);
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(at + name.length + 2, at + name.length + 2);
+    });
   };
 
-  if (loading) {
-    return (
-      <PageLoader />
-    );
-  }
+  const dueDay = form.due_day || 1;
+  const summary = !form.enabled
+    ? 'O‘chirilgan: xabarlar o‘zi ketmaydi.'
+    : !form.times.length
+      ? 'Vaqt qo‘shilmagan: xabar ketmaydi.'
+      : `Har oyning ${dueDay}-kuni to‘lov kuni. ${form.days_before ? `${form.days_before} kun oldin eslatiladi, ` : ''}to‘lov kuni va kechikkandan keyin ${
+          form.repeat_days > 1 ? `har ${form.repeat_days} kunda` : 'har kuni'
+        } soat ${form.times.join(', ')} da yuboriladi — qarz to‘languncha.`;
 
   return (
-    <Layout><div className="p-6 max-w-5xl mx-auto">
-      <div className="flex items-center gap-3 mb-8">
-        <Bell className="h-8 w-8 text-blue-600" />
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Avto bildirishnomalar</h1>
-          <p className="text-sm text-gray-500">To'lov qilmagan studentlarga avtomatik xabar jo'natish</p>
+    <Layout>
+      <PageShell>
+        <PageHeader
+          title="Avto bildirishnomalar"
+          subtitle="To‘lov haqida o‘quvchi, ota-ona va guruhlarga Telegram orqali eslatma"
+          actions={
+            <Button variant="outline" disabled={!!busy || !preview?.debtors.length || dirty} onClick={() => setConfirm(true)}>
+              {busy === 'send' ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+              {busy === 'send' ? 'Yuborilmoqda…' : 'Hozir yuborish'}
+            </Button>
+          }
+        />
+
+        <div className={cn('mt-4 rounded-[16px] px-4 py-3 text-[13.5px]', form.enabled && form.times.length ? 'bg-[var(--accent-soft)]' : 'bg-[color-mix(in_oklab,var(--foreground)_6%,transparent)]')}>
+          {summary}
+          {dirty && <span className="ml-1 font-semibold text-[var(--bad)]">O‘zgarishlar hali saqlanmagan.</span>}
         </div>
-        <div className="ml-auto flex items-center gap-3">
-          <Button
-            onClick={handleTestSend}
-            disabled={testing}
-            variant="outline"
-            className="border-blue-200 text-blue-700"
-          >
-            {testing ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Send className="h-4 w-4 mr-2" />}
-            Test jo'natish
-          </Button>
-          <Badge className={`px-4 py-1.5 text-sm ${enabled ? 'bg-green-500 text-white' : 'bg-gray-300 text-gray-700'}`}>
-            {enabled ? 'FAOL' : 'FAOL EMAS'}
-          </Badge>
+
+        <div className="mt-4 flex gap-1 overflow-x-auto">
+          {(
+            [
+              ['setup', 'Sozlash'],
+              ['who', `Kimga ketadi${preview ? ` (${preview.debtors.length})` : ''}`],
+              ['history', 'Tarix'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={cn('h-9 shrink-0 rounded-full px-4 text-[13.5px] font-medium', tab === id ? 'bg-[var(--accent)] text-white' : 'text-[var(--muted-foreground)] hover:bg-[color-mix(in_oklab,var(--foreground)_6%,transparent)]')}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-      </div>
 
-      <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6 flex items-start gap-3">
-        <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
-        <div className="text-sm text-amber-800">
-          <p className="font-medium">Eslatma</p>
-          <p>Avtomatik xabarlar har 2 daqiqada tekshiriladi (Toshkent vaqti bilan). Siz belgilagan vaqtda to'lov qilmagan studentlarga xabar ketadi.</p>
-        </div>
-      </div>
-
-      <Tabs defaultValue="settings" className="space-y-6">
-        <TabsList className="bg-gray-100 p-1 rounded-xl">
-          <TabsTrigger value="settings" className="rounded-lg">
-            <Settings className="h-4 w-4 mr-2" />
-            Sozlamalar
-          </TabsTrigger>
-          <TabsTrigger value="reports" className="rounded-lg">
-            <BarChart3 className="h-4 w-4 mr-2" />
-            Hisobot
-          </TabsTrigger>
-          <TabsTrigger value="logs" className="rounded-lg">
-            <MessageSquare className="h-4 w-4 mr-2" />
-            Xabarlar
-          </TabsTrigger>
-        </TabsList>
-
-        {/* ─── Settings Tab ─── */}
-        <TabsContent value="settings">
-          <div className="grid gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-lg">
-                  <ToggleRight className="h-5 w-5 text-blue-600" />
-                  Asosiy sozlamalar
-                </CardTitle>
-                <CardDescription>Avtomatik xabar jo'natishni yoqish/o'chirish</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-5">
-                <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-200">
-                  <div>
-                    <p className="font-medium text-gray-900">Avtomatik jo'natish</p>
-                    <p className="text-sm text-gray-500">To'lov qilmagan studentlarga avtomatik xabar jo'natish</p>
-                  </div>
-                  <Switch
-                    checked={enabled}
-                    onCheckedChange={setEnabled}
-                    className="data-[state=checked]:bg-green-500! data-[state=unchecked]:bg-gray-300!"
-                  />
+        {tab === 'setup' && (
+          <div className="mt-4 space-y-4">
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card step={1} title="Qachon yuborilsin">
+                <Toggle label="Avtomatik yuborish" checked={form.enabled} onChange={(v) => set('enabled', v)} />
+                <div className="mt-2 grid gap-3 sm:grid-cols-3">
+                  <NumberField label="To‘lov kuni" hint="Oyning nechanchi kuni" min={1} max={28} value={form.due_day} onChange={(n) => set('due_day', n)} />
+                  <NumberField label="Oldindan" hint="Necha kun oldin (0 — yo‘q)" min={0} max={10} value={form.days_before} onChange={(n) => set('days_before', n)} />
+                  <NumberField label="Kechiksa" hint="Har necha kunda (1 — har kuni)" min={1} max={30} value={form.repeat_days} onChange={(n) => set('repeat_days', n)} />
                 </div>
-
-                <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-200">
-                  <div>
-                    <p className="font-medium text-gray-900">Telegram orqali jo'natish</p>
-                    <p className="text-sm text-gray-500">Telegram bot orqali xabar jo'natish</p>
-                  </div>
-                  <Switch
-                    checked={sendTelegram}
-                    onCheckedChange={setSendTelegram}
-                    className="data-[state=checked]:bg-blue-500! data-[state=unchecked]:bg-gray-300!"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-200">
-                  <div>
-                    <p className="font-medium text-gray-900">SMS orqali jo'natish</p>
-                    <p className="text-sm text-gray-500">SMS orqali eslatma yuborish (debt_reminder shabloni asosida)</p>
-                  </div>
-                  <Switch
-                    checked={sendSms}
-                    onCheckedChange={setSendSms}
-                    className="data-[state=checked]:bg-green-500 data-[state=unchecked]:bg-gray-300"
-                  />
-                </div>
-
-                {sendSms && (
-                  <div className="p-4 bg-gray-50 rounded-xl border border-gray-200 space-y-2">
-                    <Label className="text-sm font-medium">SMS shabloni</Label>
-                    <Select value={smsTemplateCategory} onValueChange={setSmsTemplateCategory}>
-                      <SelectTrigger className="bg-white">
-                        <SelectValue placeholder="Shablonni tanlang..." />
-                      </SelectTrigger>
-                      <SelectContent className="bg-white">
-                        {smsTemplates.map(t => (
-                          <SelectItem key={t.id} value={t.id}>{t.title}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <p className="text-xs text-gray-400 mt-1">Avtomatik SMS uchun ishlatiladigan shablon</p>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-lg">
-                  <Clock className="h-5 w-5 text-blue-600" />
-                  Jo'natish vaqtlari
-                </CardTitle>
-                <CardDescription>Kuniga necha marta va qaysi vaqtlarda xabar jo'natilishi</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex flex-wrap gap-2">
-                  {sendTimes.map(t => (
-                    <Badge key={t} variant="outline" className="px-3 py-1.5 text-sm bg-blue-50 text-blue-700 border-blue-200 flex items-center gap-2">
-                      <Clock className="h-3 w-3" />
+                <p className="mt-4 mb-2 text-[13px] font-medium">Yuborish vaqtlari (Toshkent)</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {form.times.map((t) => (
+                    <span key={t} className="tabular inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--accent-soft)] pl-3 pr-1.5 text-[13.5px] font-semibold">
                       {t}
-                      <button onClick={() => removeTime(t)} className="text-blue-400 hover:text-red-500 ml-1">&times;</button>
-                    </Badge>
+                      <button type="button" aria-label={`${t} ni o‘chirish`} className="grid size-5 place-items-center rounded-full hover:bg-black/10" onClick={() => set('times', form.times.filter((x) => x !== t))}>
+                        <X className="size-3.5" />
+                      </button>
+                    </span>
                   ))}
-                </div>
-                <div className="flex gap-2">
-                  <Input
-                    type="time"
-                    value={timeInput}
-                    onChange={e => setTimeInput(e.target.value)}
-                    className="w-40"
-                  />
-                  <Button variant="outline" onClick={addTime} className="border-blue-200 text-blue-700">
-                    Vaqt qo'shish
+                  <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="w-32" aria-label="Yangi vaqt" />
+                  <Button variant="outline" size="sm" onClick={addTime} disabled={!time}>
+                    <Plus className="size-4" /> Qo‘shish
                   </Button>
                 </div>
-              </CardContent>
+              </Card>
+
+              <Card step={2} title="Kimga yuborilsin" hint="Faqat Telegram botga ulanganlarga yetib boradi">
+                <div className="divide-y divide-[var(--border)]">
+                  <Toggle label="Telegram orqali" checked={form.send_telegram} onChange={(v) => set('send_telegram', v)} />
+                  {form.send_telegram && RECIPIENTS.map(([k, label, hint]) => <Toggle key={k} label={label} hint={hint} checked={form[k]} onChange={(v) => set(k, v)} />)}
+                  <Toggle label="SMS ham yuborilsin" hint="Faqat to‘lov kuni va kechikkanda, o‘quvchi raqamiga" checked={form.send_sms} onChange={(v) => set('send_sms', v)} />
+                </div>
+                {form.send_sms && (
+                  <select
+                    className="mt-2 h-10 w-full rounded-[10px] border border-[var(--border)] bg-[var(--card)] px-3 text-[14px]"
+                    value={form.sms_template_category || ''}
+                    onChange={(e) => set('sms_template_category', e.target.value)}
+                    aria-label="SMS shabloni"
+                  >
+                    <option value="debt_reminder">SMS shabloni: qarz eslatmasi</option>
+                    {smsTemplates.filter((t) => t.id !== 'debt_reminder').map((t) => (
+                      <option key={t.id} value={t.id}>{t.title}</option>
+                    ))}
+                  </select>
+                )}
+                <label className="mt-3 block">
+                  <span className="mb-1 block text-[13px] font-medium">Administrator telefonlari (xabarda chiqadi)</span>
+                  <Input value={form.contact_phones || ''} onChange={(e) => set('contact_phones', e.target.value)} placeholder={preview?.contacts || '+998 90 123 45 67, +998 91 123 45 67'} />
+                  <span className="mt-1 block text-[12px] text-[var(--muted-foreground)]">Bo‘sh qoldirilsa, markaz raqami olinadi</span>
+                </label>
+              </Card>
+            </div>
+
+            <Card step={3} title="Xabar matni" hint="Tayyor shablonni tanlang yoki o‘zingiz yozing">
+              <div className="mb-3 flex flex-wrap gap-1">
+                {STAGES.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setStage(s.id)}
+                    className={cn('h-8 rounded-full px-3.5 text-[13px] font-medium', stage === s.id ? 'bg-[var(--foreground)] text-[var(--background)]' : 'bg-[color-mix(in_oklab,var(--foreground)_6%,transparent)]')}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+              <div className="grid gap-4 lg:grid-cols-2">
+                <div className="min-w-0 space-y-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[12.5px] text-[var(--muted-foreground)]">Shablonlar:</span>
+                    {PRESETS[stage].map((p) => (
+                      <button
+                        key={p.name}
+                        type="button"
+                        onClick={() => set(current.key, p.text)}
+                        className={cn('h-7 rounded-full border px-3 text-[12.5px]', text === p.text ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-semibold' : 'border-[var(--border)]')}
+                      >
+                        {p.name}
+                      </button>
+                    ))}
+                  </div>
+                  <Textarea ref={area} value={text} onChange={(e) => set(current.key, e.target.value)} rows={11} maxLength={3000} className="text-[14px]" />
+                  <div className="flex flex-wrap gap-1.5">
+                    {VARIABLES.map(([k, label]) => (
+                      <button key={k} type="button" onClick={() => insert(k)} className="h-7 rounded-full bg-[color-mix(in_oklab,var(--foreground)_6%,transparent)] px-2.5 text-[12px] hover:bg-[var(--accent-soft)]">
+                        + {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="min-w-0 rounded-[16px] bg-[color-mix(in_oklab,#2aabee_14%,transparent)] p-4">
+                  <p className="mb-2 text-[12.5px] text-[var(--muted-foreground)]">Telegramda shunday ko‘rinadi</p>
+                  {/* renderReminder escapes everything but <b> and <i> */}
+                  <div
+                    className="whitespace-pre-wrap break-words rounded-[14px] rounded-bl-[4px] bg-[var(--card)] p-3 text-[14px] leading-relaxed shadow-sm"
+                    dangerouslySetInnerHTML={{ __html: renderReminder(text || PRESETS[stage][0].text, example) }}
+                  />
+                </div>
+              </div>
             </Card>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-lg">
-                  <MessageSquare className="h-5 w-5 text-blue-600" />
-                  Xabar matni
-                </CardTitle>
-                <CardDescription>
-                  Quyidagi placeholderlardan foydalanishingiz mumkin: {'{ism}'}, {'{familiya}'}, {'{tel}'}, {'{guruh}'}, {'{markaz}'}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Textarea
-                  value={messageTemplate}
-                  onChange={e => setMessageTemplate(e.target.value)}
-                  rows={4}
-                  className="text-base"
-                  placeholder="Assalomu alaykum, {ism}! Sizning to'lovingiz muddati o'tgan. Iltimos, o'quv markaziga murojaat qiling."
-                />
-              </CardContent>
-            </Card>
-
-            <div className="flex justify-end gap-3">
-              <Button
-                onClick={handleTestSend}
-                disabled={testing}
-                variant="outline"
-                className="border-blue-200 text-blue-700"
-              >
-                {testing ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Send className="h-4 w-4 mr-2" />}
-                Test jo'natish
-              </Button>
-              <Button onClick={handleSave} disabled={saving} className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-8 shadow-lg">
-                {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
+            <div className="flex justify-end pb-16">
+              <Button onClick={save} disabled={!!busy || !dirty}>
+                {busy === 'save' ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
                 Saqlash
               </Button>
             </div>
           </div>
-        </TabsContent>
+        )}
 
-        {/* ─── Reports Tab ─── */}
-        <TabsContent value="reports">
-          <div className="grid gap-6">
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-              <Card>
-                <CardContent className="p-4 text-center">
-                  <BarChart3 className="h-6 w-6 mx-auto mb-2 text-blue-600" />
-                  <p className="text-2xl font-bold">{stats?.totalLogs || 0}</p>
-                  <p className="text-xs text-gray-500">Jami jo'natilgan</p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-4 text-center">
-                  <Calendar className="h-6 w-6 mx-auto mb-2 text-green-600" />
-                  <p className="text-2xl font-bold">{stats?.todayLogs || 0}</p>
-                  <p className="text-xs text-gray-500">Bugun</p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-4 text-center">
-                  <CheckCircle className="h-6 w-6 mx-auto mb-2 text-green-500" />
-                  <p className="text-2xl font-bold">{stats?.totalSent || 0}</p>
-                  <p className="text-xs text-gray-500">Yetkazilgan</p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-4 text-center">
-                  <XCircle className="h-6 w-6 mx-auto mb-2 text-red-500" />
-                  <p className="text-2xl font-bold">{stats?.totalFailed || 0}</p>
-                  <p className="text-xs text-gray-500">Yetkazilmagan</p>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-4 text-center">
-                  <PhoneOff className="h-6 w-6 mx-auto mb-2 text-gray-500" />
-                  <p className="text-2xl font-bold">{stats?.noTelegram || 0}</p>
-                  <p className="text-xs text-gray-500">Telegram bog'lanmagan</p>
-                </CardContent>
-              </Card>
-            </div>
-
-            {stats?.last7Days && stats.last7Days.length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-base">Oxirgi 7 kunlik hisobot</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-2">
-                    {stats.last7Days.map((day: any) => (
-                      <div key={day.date} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                        <span className="text-sm font-medium text-gray-700">{day.date}</span>
-                        <div className="flex gap-4 text-sm">
-                          <span className="text-blue-600">Jami: {day.count}</span>
-                          <span className="text-green-600">Yetkazilgan: {day.sent || 0}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-          </div>
-        </TabsContent>
-
-        {/* ─── Logs Tab ─── */}
-        <TabsContent value="logs">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-lg">
-                <MessageSquare className="h-5 w-5 text-blue-600" />
-                Yuborilgan xabarlar
-              </CardTitle>
-              <CardDescription>
-                <Button variant="link" className="p-0 h-auto text-blue-600" onClick={() => loadLogs()}>
-                  <RefreshCw className="h-4 w-4 mr-1" />
-                  Yangilash
-                </Button>
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {logs.length === 0 ? (
-                <div className="text-center py-8 text-gray-400">
-                  <MessageSquare className="h-12 w-12 mx-auto mb-2 opacity-50" />
-                  <p>Hali xabarlar yo'q</p>
-                </div>
+        {tab === 'who' && (
+          <div className="mt-4">
+            <Card title="Hozir eslatma oladigan o‘quvchilar" hint="Saqlangan sozlamalar bo‘yicha hisoblanadi">
+              <Button variant="outline" size="sm" className="mb-3" onClick={() => void loadPreview(centerId)}>
+                <RefreshCw className="size-4" /> Qayta hisoblash
+              </Button>
+              {previewFailed ? (
+                <p className="py-8 text-center text-[14px] text-[var(--bad)]">{previewFailed}</p>
+              ) : !preview ? (
+                <PageLoader inline label="Hisoblanmoqda" />
+              ) : !preview.debtors.length ? (
+                <p className="py-8 text-center text-[14px] text-[var(--muted-foreground)]">Hozir qarzdor yo‘q.</p>
               ) : (
                 <>
-                  <div className="space-y-2 max-h-[500px] overflow-y-auto">
-                    {logs.map((log: any) => (
-                      <div key={log.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg text-sm">
-                        <div className="flex-1 min-w-0 mr-4">
-                          <p className="font-medium text-gray-900 truncate">{log.message_text}</p>
-                          <p className="text-xs text-gray-400">
-                            Student ID: {log.student_id}
-                            {log.telegram_chat_id ? ` | Chat: ${log.telegram_chat_id}` : ' | Telegram yo\'q'}
-                          </p>
-                          {log.telegram_error && (
-                            <p className="text-xs text-red-500 mt-1 flex items-center gap-1">
-                              <AlertTriangle className="h-3 w-3" />
-                              Xatolik: {log.telegram_error}
-                            </p>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="text-xs text-gray-400">
-                            {new Date(log.createdAt).toLocaleString('uz-UZ')}
-                          </span>
-                          {log.telegram_sent ? (
-                            <span title="Yetkazildi"><CheckCircle className="h-4 w-4 text-green-500" /></span>
-                          ) : log.telegram_chat_id ? (
-                            <div className="flex items-center gap-1">
-                              <span title="Xatolik"><XCircle className="h-4 w-4 text-red-500" /></span>
-                              <span title={log.telegram_error || 'Noma\'lum xatolik'}><Info className="h-3 w-3 text-red-400" /></span>
-                            </div>
-                          ) : (
-                            <span title="Telegram bog'lanmagan"><PhoneOff className="h-4 w-4 text-gray-400" /></span>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  {logTotal > 50 && (
-                    <div className="flex justify-center gap-2 mt-4">
-                      <Button variant="outline" size="sm" disabled={logPage <= 1}
-                        onClick={() => loadLogs(logPage - 1)}>
-                        Oldingi
-                      </Button>
-                      <span className="text-sm text-gray-500 self-center">
-                        {logPage} / {Math.ceil(logTotal / 50)}
-                      </span>
-                      <Button variant="outline" size="sm" disabled={logPage >= Math.ceil(logTotal / 50)}
-                        onClick={() => loadLogs(logPage + 1)}>
-                        Keyingi
-                      </Button>
-                    </div>
+                  {unconnected > 0 && (
+                    <p className="mb-2 flex items-center gap-2 text-[13px] text-[var(--bad)]">
+                      <AlertTriangle className="size-4 shrink-0" /> {unconnected} ta o‘quvchi botga ulanmagan — ularga Telegram xabar bormaydi.
+                    </p>
                   )}
+                  <ul className="divide-y divide-[var(--border)]">
+                    {preview.debtors.map((d) => (
+                      <li key={d.student_id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-[14.5px] font-semibold">{d.vars.toliq_ism}</p>
+                          <p className="text-[12.5px] text-[var(--muted-foreground)]">{d.vars.guruh} · {d.phone || 'raqamsiz'}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="tabular text-[14.5px] font-semibold">{som(d.amount)}</p>
+                          <p className={cn('text-[12.5px]', d.days > 0 ? 'text-[var(--bad)]' : 'text-[var(--muted-foreground)]')}>
+                            {d.days > 0 ? `${d.days} kun kechikdi` : `muddat ${d.vars.qachon}`}
+                          </p>
+                        </div>
+                        <p className="w-full text-[12.5px] text-[var(--muted-foreground)]">
+                          {connected(d.recipients)
+                            ? `Boradi: ${[d.recipients.student && 'o‘quvchiga', d.recipients.parent && 'ota-onaga', d.recipients.family && 'oila guruhiga'].filter(Boolean).join(', ')}`
+                            : 'Botga ulanmagan'}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                  {preview.class_chats > 0 && <p className="mt-2 text-[13px] text-[var(--muted-foreground)]">Yana {preview.class_chats} ta o‘quv guruhiga qarzdorlar ro‘yxati boradi.</p>}
                 </>
               )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
-    </div></Layout>
+            </Card>
+          </div>
+        )}
+
+        {tab === 'history' && (
+          <div className="mt-4 space-y-4">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              {[
+                ['Bugun', stats?.todayLogs],
+                ['Yetib bordi', stats?.totalSent],
+                ['Yetib bormadi', stats?.totalFailed],
+                ['Botga ulanmagan', stats?.noTelegram],
+              ].map(([label, n]) => (
+                <div key={String(label)} className="lg-surface rounded-[18px] p-4">
+                  <p className="tabular text-[22px] font-semibold">{n ?? '—'}</p>
+                  <p className="text-[12.5px] text-[var(--muted-foreground)]">{label}</p>
+                </div>
+              ))}
+            </div>
+            <Card title="Yuborilgan xabarlar">
+              {!logs ? (
+                <PageLoader inline />
+              ) : !logs.data.length ? (
+                <p className="py-8 text-center text-[14px] text-[var(--muted-foreground)]">Hali xabar yuborilmagan.</p>
+              ) : (
+                <ul className="divide-y divide-[var(--border)]">
+                  {logs.data.map((l) => (
+                    <li key={l.id}>
+                      <details className="py-2.5">
+                        <summary className="flex cursor-pointer list-none items-center gap-3">
+                          {l.telegram_sent ? <CheckCircle2 className="size-4 shrink-0 text-[#16a34a]" /> : l.telegram_chat_id ? <XCircle className="size-4 shrink-0 text-[var(--bad)]" /> : <PhoneOff className="size-4 shrink-0 text-[var(--faint)]" />}
+                          <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{l.student_name || `O‘quvchi #${l.student_id}`}</span>
+                          <span className="tabular shrink-0 text-[12px] text-[var(--muted-foreground)]">{stamp(l.createdAt)}</span>
+                        </summary>
+                        <p className="mt-2 whitespace-pre-wrap break-words pl-7 text-[13px] text-[var(--muted-foreground)]">{l.message_text.replace(/<\/?[bi]>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')}</p>
+                        {l.telegram_error && <p className="mt-1 pl-7 text-[12.5px] text-[var(--bad)]">{l.telegram_error}</p>}
+                      </details>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {logs && logs.total > 30 && (
+                <div className="mt-3 flex items-center justify-center gap-3">
+                  <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Oldingi"><ChevronLeft className="size-4" /></Button>
+                  <span className="tabular text-[13px]">{page} / {Math.ceil(logs.total / 30)}</span>
+                  <Button variant="outline" size="sm" disabled={page >= Math.ceil(logs.total / 30)} onClick={() => setPage(page + 1)} aria-label="Keyingi"><ChevronRight className="size-4" /></Button>
+                </div>
+              )}
+            </Card>
+          </div>
+        )}
+
+        <Dialog open={confirm} onOpenChange={setConfirm}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Hozir yuborilsinmi?</DialogTitle>
+              <DialogDescription>
+                {preview?.debtors.length ?? 0} ta qarzdor bo‘yicha xabar darhol ketadi{preview?.class_chats ? ` va ${preview.class_chats} ta o‘quv guruhiga ro‘yxat boradi` : ''}. Yuborilgan xabarni qaytarib bo‘lmaydi.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setConfirm(false)}>Bekor qilish</Button>
+              <Button onClick={sendNow}>Yuborish</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </PageShell>
+    </Layout>
   );
 }
