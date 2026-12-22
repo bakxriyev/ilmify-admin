@@ -6,7 +6,7 @@ import Link from 'next/link';
 import toast from 'react-hot-toast';
 import {
   ArrowLeft, Building2, Calendar, CalendarDays, Check, CheckCircle, ChevronLeft, ChevronRight, Clock, Coins,
-  Copy, DoorOpen, Edit, Eye, EyeOff, GraduationCap, Heart, KeyRound, Loader2, MoreVertical, Phone,
+  Copy, DoorOpen, Edit, Eye, EyeOff, GraduationCap, Heart, KeyRound, Loader2, MoreVertical, Phone, Send,
   Trash2, UserRound, Users, Wallet, X, XCircle, AlertCircle, BookOpen,
 } from 'lucide-react';
 import Layout from '@/components/Layout';
@@ -26,6 +26,8 @@ import { StudentFinance } from '@/components/finance/StudentFinance';
 import { attendanceApi } from '@/services/attendanceApi';
 import { useBranch } from '@/lib/branch';
 import api from '@/lib/api';
+import { tgAdminApi, apiMessage } from '@/services/tgAdminApi';
+import { LOGIN_TEMPLATE } from '@/lib/tgStarters';
 import { cn } from '@/lib/utils';
 import { studentPhoto } from '@/lib/photos';
 
@@ -71,6 +73,9 @@ export default function StudentDetailPage() {
   const [delOpen, setDelOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
+  const [tgChats, setTgChats] = useState<Awaited<ReturnType<typeof tgAdminApi.studentChats>>>([]);
+  const [loginTo, setLoginTo] = useState<(typeof tgChats)[number] | null>(null);
+  const [loginBusy, setLoginBusy] = useState(false);
   const [pw, setPw] = useState('');
   const [pwShow, setPwShow] = useState(false);
   const [pwBusy, setPwBusy] = useState(false);
@@ -91,6 +96,30 @@ export default function StudentDetailPage() {
   const loadMoney = useCallback(async () => {
     setDebtData(await paymentsApi.getStudentDebts(Number(id)));
   }, [id]);
+
+  // The bot's part of the page is extra: without it (or without the right) the page stays as it was.
+  useEffect(() => {
+    let live = true;
+    tgAdminApi.studentChats(String(id)).then((c) => live && setTgChats(c)).catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [id]);
+
+  const sendLogin = async () => {
+    if (!loginTo) return;
+    setLoginBusy(true);
+    try {
+      const saved = await tgAdminApi.templates().catch(() => []);
+      await tgAdminApi.send(loginTo.chat_id, saved.find((t) => t.name === LOGIN_TEMPLATE.name)?.content || LOGIN_TEMPLATE.content);
+      toast.success('Login va parol Telegramga yuborildi');
+      setLoginTo(null);
+    } catch (e) {
+      toast.error(apiMessage(e, 'Yuborib boʻlmadi'));
+    } finally {
+      setLoginBusy(false);
+    }
+  };
 
   const loadStudent = useCallback(async () => {
     const s = await studentsApi.getById(id);
@@ -367,6 +396,11 @@ export default function StudentDetailPage() {
                     </Link>
                   ))}
                   {groups.length === 0 && <Chip tone="warn">Guruhsiz</Chip>}
+                  {tgChats.find((c) => c.kind === 'student')?.username && (
+                    <a href={`https://t.me/${tgChats.find((c) => c.kind === 'student')!.username}`} target="_blank" rel="noreferrer">
+                      <Chip tone="accent">@{tgChats.find((c) => c.kind === 'student')!.username}</Chip>
+                    </a>
+                  )}
                 </div>
               </div>
             </div>
@@ -374,6 +408,13 @@ export default function StudentDetailPage() {
               <Button onClick={() => openPay(null)} className="flex-1 md:flex-none md:min-w-[190px]">
                 <Wallet /> Toʻlov qabul qilish
               </Button>
+              {tgChats.some((c) => c.kind === 'student') && (
+                <Button asChild className="flex-1 bg-[#2aabee] hover:bg-[#229ed9] md:flex-none md:min-w-[190px]">
+                  <Link href={`/telegram-bot?chat=${tgChats.find((c) => c.kind === 'student')!.chat_id}`}>
+                    <Send /> Telegram chat
+                  </Link>
+                </Button>
+              )}
               {student.phone_number && (
                 <Button variant="outline" asChild className="flex-1 md:flex-none md:min-w-[190px]">
                   <a href={`tel:${student.phone_number}`}>
@@ -466,6 +507,35 @@ export default function StudentDetailPage() {
                         </IconButton>
                       </span>
                     </Field>
+                    <div className="sm:col-span-2">
+                      <Field label="Telegram bot">
+                        {!tgChats.length ? (
+                          <span className="text-[var(--faint)]">Botga ulanmagan</span>
+                        ) : (
+                          <span className="mt-1 block space-y-1.5">
+                            {tgChats.map((c) => (
+                              <span key={c.chat_id} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[12px] border border-[var(--border)] px-3 py-2">
+                                <span className="min-w-0 flex-1 text-[13.5px]">
+                                  <span className="text-[var(--muted-foreground)]">{c.kind === 'student' ? 'Oʻquvchi' : `Ota-ona${c.name ? ` · ${c.name}` : ''}`} </span>
+                                  {c.username ? (
+                                    <a href={`https://t.me/${c.username}`} target="_blank" rel="noreferrer" className="font-semibold text-[#1c8fc4] hover:underline">@{c.username}</a>
+                                  ) : (
+                                    <span className="text-[var(--faint)]">username yoʻq</span>
+                                  )}
+                                  {!c.active && <span className="text-[var(--bad)]"> · botni bloklagan</span>}
+                                </span>
+                                <Button asChild size="sm" variant="outline">
+                                  <Link href={`/telegram-bot?chat=${c.chat_id}`}><Send /> Chat</Link>
+                                </Button>
+                                <Button size="sm" variant="outline" disabled={!c.active} onClick={() => setLoginTo(c)}>
+                                  <KeyRound /> Login yuborish
+                                </Button>
+                              </span>
+                            ))}
+                          </span>
+                        )}
+                      </Field>
+                    </div>
                     <Field label="Email">{student.email || <span className="text-[var(--faint)]">Kiritilmagan</span>}</Field>
                     <Field label="Yosh">{student.age ? `${student.age} yosh` : '—'}</Field>
                     {br.multi && <Field label="Filial">{branchName || '—'}</Field>}
@@ -856,6 +926,23 @@ export default function StudentDetailPage() {
       </Dialog>
 
       {/* Password */}
+      <Dialog open={!!loginTo} onOpenChange={(v) => !v && setLoginTo(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Login va parol yuborilsinmi?</DialogTitle>
+            <DialogDescription>
+              {loginTo?.kind === 'parent' ? `Ota-onaning${loginTo.name ? ` (${loginTo.name})` : ''} oʻz login-paroli uning` : 'Oʻquvchining login-paroli uning'} Telegram chatiga yuboriladi.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setLoginTo(null)}>Bekor qilish</Button>
+            <Button onClick={sendLogin} disabled={loginBusy}>
+              {loginBusy ? <Loader2 className="animate-spin" /> : <Send />} Yuborish
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={pwOpen} onOpenChange={setPwOpen}>
         <DialogContent className="max-w-sm">
           <DialogHeader>

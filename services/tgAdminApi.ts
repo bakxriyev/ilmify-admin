@@ -79,6 +79,9 @@ export const tgAdminApi = {
   status: () => d<BotStatus>(api.get('/telegram-bot/me/bot')),
   save: (body: { bot_token?: string; is_active?: boolean }) => d<BotStatus>(api.put('/telegram-bot/me/bot', body)),
   chats: (params: { search?: string; type?: 'private' | 'group' } = {}) => d<TgChat[]>(api.get('/telegram-bot/me/chats', { params })),
+  refreshUsernames: () => d<{ checked: number; found: number }>(api.post('/telegram-bot/me/usernames', {}, { timeout: 90_000 })),
+  studentChats: (studentId: number | string) =>
+    d<Array<{ chat_id: string; kind: 'student' | 'parent'; name: string; username: string | null; active: boolean }>>(api.get(`/telegram-bot/me/students/${studentId}/chats`)),
   messages: (chatId: string, before?: number) =>
     d<TgMessage[]>(api.get(`/telegram-bot/me/chats/${chatId}/messages`, { params: before ? { before } : {} })),
   send: (chatId: string, text: string) => d<TgMessage>(api.post(`/telegram-bot/me/chats/${chatId}/messages`, { text })),

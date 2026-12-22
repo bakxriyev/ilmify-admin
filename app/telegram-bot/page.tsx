@@ -1,11 +1,14 @@
 'use client';
 
-import { Suspense, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { ArrowLeft, CheckCheck, Download, FileText, Image as ImageIcon, Loader2, Mic, Search, SendHorizonal, UserRound, Users, Video } from 'lucide-react';
-import { tgAdminApi, apiMessage, type TgChat, type TgMessage } from '@/services/tgAdminApi';
+import { ArrowLeft, AtSign, Ban, Check, CheckCheck, CheckSquare, Download, FileText, Image as ImageIcon, LayoutTemplate, Loader2, Megaphone, Mic, Phone, RefreshCw, Search, SendHorizonal, UserRound, Users, Video, X } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import Sender from '@/components/telegram/Sender';
+import { STARTER_TEMPLATES } from '@/lib/tgStarters';
+import { tgAdminApi, apiMessage, type TgChat, type TgMessage, type TgTemplate } from '@/services/tgAdminApi';
 import { cn } from '@/lib/utils';
 
 /* Telegram's own palette for avatars and the chat surface. */
@@ -45,7 +48,32 @@ const preview = (c: TgChat) => {
   return body.replace(/\s+/g, ' ');
 };
 
-type Filter = 'all' | 'private' | 'group';
+type Filter = 'all' | 'student' | 'parent' | 'teacher' | 'guest' | 'group' | 'unread' | 'blocked';
+
+const FILTERS: Array<[Filter, string]> = [
+  ['all', 'Hammasi'],
+  ['student', 'Oʻquvchilar'],
+  ['parent', 'Ota-onalar'],
+  ['teacher', 'Ustozlar'],
+  ['guest', 'Kirmagan'],
+  ['group', 'Guruhlar'],
+  ['unread', 'Oʻqilmagan'],
+  ['blocked', 'Bloklagan'],
+];
+const ROLE: Record<string, [string, string]> = {
+  student: ['Oʻquvchi', 'bg-[#2aabee1a] text-[#1c8fc4]'],
+  parent: ['Ota-ona', 'bg-[#a855f71a] text-[#9333ea]'],
+  teacher: ['Ustoz', 'bg-[#f59e0b1f] text-[#b45309]'],
+  guest: ['Kirmagan', 'bg-[color-mix(in_oklab,var(--foreground)_8%,transparent)] text-[var(--muted-foreground)]'],
+};
+const roleOf = (c: TgChat) => c.linked || 'guest';
+const matches = (c: TgChat, f: Filter) =>
+  f === 'all' ? true
+  : f === 'group' ? c.type === 'group'
+  : f === 'unread' ? c.unread > 0
+  : f === 'blocked' ? !c.active
+  : c.type === 'private' && roleOf(c) === f;
+const PAGE = 80;
 
 export default function TelegramChatsPage() {
   return (
@@ -61,10 +89,22 @@ function Chats() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [openId, setOpenId] = useState<string | null>(() => params.get('chat'));
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [compose, setCompose] = useState<{ ids?: string[] } | null>(null);
+  const [limit, setLimit] = useState(PAGE);
+  const [refreshing, setRefreshing] = useState(false);
+  const seenJson = useRef('');
 
   const loadChats = useCallback(async () => {
     try {
-      setChats(await tgAdminApi.chats());
+      const list = await tgAdminApi.chats();
+      // Re-render only when something changed: the list is polled.
+      const json = JSON.stringify(list);
+      if (json !== seenJson.current) {
+        seenJson.current = json;
+        setChats(list);
+      }
     } catch (e) {
       setChats((c) => c ?? []);
       toast.error(apiMessage(e, 'Chatlarni yuklab boʻlmadi'), { id: 'tg-chats' });
@@ -82,14 +122,62 @@ function Chats() {
     };
   }, [loadChats]);
 
+  const query = useDeferredValue(search);
   const shown = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = query.trim().toLowerCase().replace(/^@/, '');
     return (chats || []).filter(
-      (c) =>
-        (filter === 'all' || c.type === filter) &&
-        (!q || [c.title, c.username, c.person?.name, c.person?.phone, c.class_group].filter(Boolean).join(' ').toLowerCase().includes(q)),
+      (c) => matches(c, filter) && (!q || [c.title, c.username, c.person?.name, c.person?.phone, c.class_group].filter(Boolean).join(' ').toLowerCase().includes(q)),
     );
-  }, [chats, search, filter]);
+  }, [chats, query, filter]);
+
+  const counts = useMemo(() => {
+    const n = Object.fromEntries(FILTERS.map(([f]) => [f, 0])) as Record<Filter, number>;
+    let users = 0;
+    let active = 0;
+    let named = 0;
+    for (const c of chats || []) {
+      for (const [f] of FILTERS) if (matches(c, f)) n[f]++;
+      if (c.type === 'private') {
+        users++;
+        if (c.active) active++;
+        if (c.username) named++;
+      }
+    }
+    return { ...n, users, active, named };
+  }, [chats]);
+
+  const pickFilter = (f: Filter) => {
+    setFilter(f);
+    setLimit(PAGE);
+  };
+  const toggle = useCallback((id: string) => {
+    setPicked((p) => {
+      const n = new Set(p);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  }, []);
+  const endSelecting = () => {
+    setSelecting(false);
+    setPicked(new Set());
+  };
+  // Broadcasts go to private chats; a group is written to from its own conversation.
+  const selectable = shown.filter((c) => c.type === 'private' && c.active);
+  const allPicked = selectable.length > 0 && selectable.every((c) => picked.has(c.chat_id));
+
+  const usernames = async () => {
+    setRefreshing(true);
+    try {
+      const r = await tgAdminApi.refreshUsernames();
+      toast.success(r.found ? `${r.found} ta username topildi` : 'Yangi username topilmadi');
+      void loadChats();
+    } catch (e) {
+      toast.error(apiMessage(e, 'Yangilab boʻlmadi'));
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   // A link from the bell or a toast while this page is already open.
   const linked = params.get('chat');
@@ -106,37 +194,91 @@ function Chats() {
     void tgAdminApi.read(chatId).catch(() => undefined);
   }, []);
 
+  const stats: Array<[string, number, Filter | null, string]> = [
+    ['Jami', counts.users, 'all', ''],
+    ['Aktiv', counts.active, null, 'text-[#16a34a]'],
+    ['Bloklagan', counts.blocked, 'blocked', counts.blocked ? 'text-[var(--bad)]' : ''],
+    ['Oʻquvchi', counts.student, 'student', ''],
+    ['Ota-ona', counts.parent, 'parent', ''],
+    ['Ustoz', counts.teacher, 'teacher', ''],
+    ['Kirmagan', counts.guest, 'guest', ''],
+  ];
+
   return (
-    <div className="kit-rise lg-surface flex h-[calc(100dvh-230px)] min-h-[520px] overflow-hidden rounded-[22px] max-md:h-[calc(100dvh-330px)] max-md:min-h-[440px]" style={{ ['--i' as string]: 2 }}>
+    <div className="space-y-3">
+      <div className={cn('kit-rise flex flex-col gap-2 xl:flex-row xl:items-stretch', open && 'max-md:hidden')} style={{ ['--i' as string]: 2 }}>
+        <div className="grid min-w-0 flex-1 grid-cols-4 gap-2 md:grid-cols-7">
+          {stats.map(([label, n, f, color]) => (
+            <button
+              key={label}
+              type="button"
+              disabled={!f}
+              onClick={() => f && pickFilter(f)}
+              className={cn('lg-surface min-w-0 rounded-[14px] px-3 py-2 text-left', f && filter === f && 'ring-2 ring-[#2aabee]')}
+            >
+              <span className={cn('tabular block text-[19px] font-semibold leading-tight', color)}>{chats ? n : '–'}</span>
+              <span className="block truncate text-[12px] text-[var(--muted-foreground)]">{label}</span>
+            </button>
+          ))}
+        </div>
+        <button type="button" onClick={() => setCompose({})} className="flex min-h-[54px] items-center gap-2 rounded-[14px] bg-[#2aabee] px-4 text-[14px] font-semibold text-white hover:bg-[#229ed9] max-xl:min-h-[42px] justify-center">
+          <Megaphone className="size-[18px]" /> Xabar yuborish
+        </button>
+      </div>
+
+    <div className="kit-rise lg-surface flex h-[calc(100dvh-305px)] min-h-[560px] max-xl:h-[calc(100dvh-355px)] overflow-hidden rounded-[22px] max-md:h-[calc(100dvh-330px)] max-md:min-h-[520px]" style={{ ['--i' as string]: 2 }}>
       {/* Chat list */}
-      <aside className={cn('flex w-full flex-col border-r border-[var(--border)] md:w-[340px] md:shrink-0', open && 'max-md:hidden')}>
+      <aside className={cn('flex w-full flex-col border-r border-[var(--border)] md:w-[370px] md:shrink-0', open && 'max-md:hidden')}>
         <div className="space-y-2 border-b border-[var(--border)] p-3">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--faint)]" />
             <input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Qidirish"
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setLimit(PAGE);
+              }}
+              placeholder="Ism, telefon yoki @username"
               className="h-10 w-full rounded-full bg-[color-mix(in_oklab,var(--foreground)_6%,transparent)] pl-9 pr-3 text-[14px] outline-none placeholder:text-[var(--faint)] focus:bg-[var(--card)] focus:ring-2 focus:ring-[#2aabee55]"
             />
           </div>
-          <div className="flex gap-1">
-            {([['all', 'Hammasi'], ['private', 'Shaxsiy'], ['group', 'Guruhlar']] as const).map(([v, l]) => (
+          <div className="flex flex-wrap gap-1">
+            {FILTERS.map(([v, l]) => (
               <button
                 key={v}
                 type="button"
-                onClick={() => setFilter(v)}
+                onClick={() => pickFilter(v)}
                 className={cn(
-                  'h-7 rounded-full px-3 text-[12.5px] font-medium transition-colors',
+                  'h-7 shrink-0 rounded-full px-3 text-[12.5px] font-medium transition-colors',
                   filter === v ? 'bg-[#2aabee] text-white' : 'text-[var(--muted-foreground)] hover:bg-[color-mix(in_oklab,var(--foreground)_6%,transparent)]',
                 )}
               >
-                {l}
+                {l} {!!counts[v] && <span className="tabular opacity-70">{counts[v]}</span>}
               </button>
             ))}
           </div>
+          <div className="flex items-center gap-1 text-[12.5px] font-medium">
+            <button type="button" onClick={() => (selecting ? endSelecting() : setSelecting(true))} className="flex h-7 items-center gap-1.5 rounded-full px-2 text-[#1c8fc4] hover:bg-[#2aabee14]">
+              {selecting ? <X className="size-3.5" /> : <CheckSquare className="size-3.5" />} {selecting ? 'Bekor qilish' : 'Tanlash'}
+            </button>
+            {selecting ? (
+              <button type="button" onClick={() => setPicked(allPicked ? new Set() : new Set(selectable.map((c) => c.chat_id)))} className="flex h-7 items-center gap-1.5 rounded-full px-2 text-[#1c8fc4] hover:bg-[#2aabee14]">
+                <CheckCheck className="size-3.5" /> {allPicked ? 'Belgini olib tashlash' : `Hammasini (${selectable.length})`}
+              </button>
+            ) : (
+              <button type="button" onClick={usernames} disabled={refreshing || !chats} title="Telegramdan yoʻq usernamelarni soʻrash" className="ml-auto flex h-7 items-center gap-1.5 rounded-full px-2 text-[var(--muted-foreground)] hover:bg-[color-mix(in_oklab,var(--foreground)_6%,transparent)]">
+                <RefreshCw className={cn('size-3.5', refreshing && 'animate-spin')} /> Username: {counts.named}/{counts.users}
+              </button>
+            )}
+          </div>
         </div>
-        <ul className="min-h-0 flex-1 overflow-y-auto">
+        <ul
+          className="min-h-0 flex-1 overflow-y-auto"
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            if (el.scrollHeight - el.scrollTop - el.clientHeight < 400 && limit < shown.length) setLimit((n) => n + PAGE);
+          }}
+        >
           {chats === null &&
             [0, 1, 2, 3, 4].map((i) => (
               <li key={i} className="flex items-center gap-3 px-3 py-2.5">
@@ -149,47 +291,26 @@ function Chats() {
               {chats.length ? 'Hech narsa topilmadi' : 'Hali hech kim botga yozmagan. Oʻquvchilarga bot havolasini yuboring.'}
             </li>
           )}
-          {shown.map((c) => (
-            <li key={c.chat_id}>
-              <button
-                type="button"
-                onClick={() => {
-                  setOpenId(c.chat_id);
-                  if (c.unread) markRead(c.chat_id);
-                }}
-                className={cn(
-                  'flex w-full items-center gap-3 px-3 py-2 text-left transition-colors',
-                  openId === c.chat_id ? 'bg-[#2aabee] text-white' : 'hover:bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]',
-                )}
-              >
-                <ChatAvatar chat={c} size={50} selected={openId === c.chat_id} />
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-baseline gap-2">
-                    <span className="flex min-w-0 flex-1 items-center gap-1 truncate text-[15px] font-semibold">
-                      {c.type === 'group' && <Users className="size-3.5 shrink-0 opacity-70" />}
-                      <span className="truncate">{c.person?.name || c.title}</span>
-                    </span>
-                    {c.last && <span className={cn('shrink-0 text-[12px]', openId === c.chat_id ? 'text-white/80' : 'text-[var(--faint)]')}>{listTime(c.last.at)}</span>}
-                  </span>
-                  <span className="mt-0.5 flex items-center gap-2">
-                    <span className={cn('min-w-0 flex-1 truncate text-[13.5px]', openId === c.chat_id ? 'text-white/85' : 'text-[var(--muted-foreground)]')}>
-                      {c.last?.from_bot && <span className={openId === c.chat_id ? 'text-white' : 'text-[#2aabee]'}>Bot: </span>}
-                      {preview(c)}
-                    </span>
-                    {!!c.support && openId !== c.chat_id && (
-                      <span className="shrink-0 rounded-full bg-[#2aabee1f] px-1.5 py-px text-[11px] font-semibold text-[#1c8fc4]">Murojaat</span>
-                    )}
-                    {c.unread > 0 && (
-                      <span className={cn('tabular grid h-[22px] min-w-[22px] shrink-0 place-items-center rounded-full px-1.5 text-[12px] font-semibold', openId === c.chat_id ? 'bg-white text-[#2aabee]' : c.support ? 'bg-[#2aabee] text-white' : 'bg-[color-mix(in_oklab,var(--foreground)_14%,transparent)] text-[var(--muted-foreground)]')}>
-                        {c.unread}
-                      </span>
-                    )}
-                  </span>
-                </span>
-              </button>
-            </li>
+          {shown.slice(0, limit).map((c) => (
+            <ChatRow
+              key={c.chat_id}
+              chat={c}
+              open={openId === c.chat_id}
+              selecting={selecting}
+              picked={picked.has(c.chat_id)}
+              onPick={toggle}
+              onOpen={setOpenId}
+              onRead={markRead}
+            />
           ))}
         </ul>
+        {selecting && (
+          <div className="border-t border-[var(--border)] p-2.5">
+            <button type="button" disabled={!picked.size} onClick={() => setCompose({ ids: [...picked] })} className="flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#2aabee] text-[14px] font-semibold text-white disabled:opacity-40">
+              <SendHorizonal className="size-4" /> Tanlanganlarga yozish{picked.size ? ` · ${picked.size}` : ''}
+            </button>
+          </div>
+        )}
       </aside>
 
       {/* Conversation */}
@@ -223,8 +344,101 @@ function Chats() {
         @media (prefers-reduced-motion: reduce) { .tg-new { animation: none } }
       `}</style>
     </div>
+
+      <Dialog open={!!compose} onOpenChange={(v) => !v && setCompose(null)}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Xabar yuborish</DialogTitle>
+          </DialogHeader>
+          {compose && (
+            <Sender
+              embedded
+              preset={compose.ids}
+              onSent={() => {
+                setCompose(null);
+                endSelecting();
+                setTimeout(() => void loadChats(), 1500);
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
+
+const ChatRow = memo(function ChatRow({ chat: c, open, selecting, picked, onPick, onOpen, onRead }: {
+  chat: TgChat;
+  open: boolean;
+  selecting: boolean;
+  picked: boolean;
+  onPick: (id: string) => void;
+  onOpen: (id: string) => void;
+  onRead: (id: string) => void;
+}) {
+  const can = c.type === 'private' && c.active;
+  const role = c.type === 'private' ? ROLE[roleOf(c)] : null;
+  return (
+    <li className="[content-visibility:auto] [contain-intrinsic-size:auto_76px]">
+      <button
+        type="button"
+        onClick={() => {
+          if (selecting) {
+            if (can) onPick(c.chat_id);
+            return;
+          }
+          onOpen(c.chat_id);
+          if (c.unread) onRead(c.chat_id);
+        }}
+        className={cn(
+          'flex w-full items-center gap-3 px-3 py-2 text-left transition-colors',
+          open && !selecting ? 'bg-[#2aabee] text-white' : 'hover:bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]',
+          selecting && !can && 'opacity-40',
+        )}
+      >
+        {selecting && (
+          <span className={cn('grid size-5 shrink-0 place-items-center rounded-[6px] border', picked ? 'border-[#2aabee] bg-[#2aabee] text-white' : 'border-[var(--border)]')}>
+            {picked && <Check className="size-3.5" strokeWidth={3} />}
+          </span>
+        )}
+        <ChatAvatar chat={c} size={48} selected={open && !selecting} />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline gap-2">
+            <span className="flex min-w-0 flex-1 items-center gap-1 text-[15px] font-semibold">
+              {c.type === 'group' && <Users className="size-3.5 shrink-0 opacity-70" />}
+              <span className="truncate">{c.person?.name || c.title}</span>
+              {!c.active && <Ban className="size-3.5 shrink-0 text-[var(--bad)]" />}
+            </span>
+            {c.last && <span className={cn('shrink-0 text-[12px]', open && !selecting ? 'text-white/80' : 'text-[var(--faint)]')}>{listTime(c.last.at)}</span>}
+          </span>
+          {c.type === 'private' && (
+            <span className="flex items-center gap-1.5 text-[12.5px] leading-5">
+              {role && <span className={cn('shrink-0 rounded-full px-1.5 text-[11px] font-semibold leading-4', open && !selecting ? 'bg-white/20 text-white' : role[1])}>{role[0]}</span>}
+              <span className={cn('truncate', open && !selecting ? 'text-white' : c.username ? 'font-medium text-[#1c8fc4]' : 'text-[var(--faint)]')}>
+                {c.username ? `@${c.username}` : 'username yoʻq'}
+              </span>
+            </span>
+          )}
+          <span className="flex items-center gap-2">
+            <span className={cn('min-w-0 flex-1 truncate text-[13px]', open && !selecting ? 'text-white/85' : 'text-[var(--muted-foreground)]')}>
+              {c.last?.from_bot && <span className={open && !selecting ? 'text-white' : 'text-[#2aabee]'}>Bot: </span>}
+              {preview(c)}
+            </span>
+            {!!c.support && !open && <span className="shrink-0 rounded-full bg-[#2aabee1f] px-1.5 py-px text-[11px] font-semibold text-[#1c8fc4]">Murojaat</span>}
+            {c.unread > 0 && (
+              <span className={cn('tabular grid h-[22px] min-w-[22px] shrink-0 place-items-center rounded-full px-1.5 text-[12px] font-semibold', open ? 'bg-white text-[#2aabee]' : c.support ? 'bg-[#2aabee] text-white' : 'bg-[color-mix(in_oklab,var(--foreground)_14%,transparent)] text-[var(--muted-foreground)]')}>
+                {c.unread}
+              </span>
+            )}
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+});
+
+/** Messages already read once, so switching back to a chat shows it at once. */
+const cache = new Map<string, TgMessage[]>();
 
 function ChatAvatar({ chat, size, selected }: { chat: TgChat; size: number; selected?: boolean }) {
   const name = chat.person?.name || chat.title;
@@ -239,7 +453,8 @@ function ChatAvatar({ chat, size, selected }: { chat: TgChat; size: number; sele
 }
 
 function Conversation({ chat, onBack, onSent, onSeen }: { chat: TgChat; onBack: () => void; onSent: () => void; onSeen: (id: string) => void }) {
-  const [msgs, setMsgs] = useState<TgMessage[] | null>(null);
+  const [msgs, setMsgs] = useState<TgMessage[] | null>(() => cache.get(chat.chat_id) || null);
+  const [templates, setTemplates] = useState<TgTemplate[] | null>(null);
   const [older, setOlder] = useState(true);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -267,6 +482,18 @@ function Conversation({ chat, onBack, onSent, onSeen }: { chat: TgChat; onBack: 
       toast.error(apiMessage(e, 'Xabarlarni yuklab boʻlmadi'), { id: 'tg-msgs' });
     }
   }, [chat.chat_id, onSeen]);
+
+  useEffect(() => {
+    if (msgs) cache.set(chat.chat_id, msgs.slice(-60));
+  }, [msgs, chat.chat_id]);
+
+  const openTemplates = () => {
+    if (templates) return setTemplates(null);
+    tgAdminApi
+      .templates()
+      .then((list) => setTemplates([...list, ...STARTER_TEMPLATES.filter((s) => !list.some((t) => t.name === s.name)).map((s, i) => ({ ...s, id: -1 - i }))]))
+      .catch((e) => toast.error(apiMessage(e, 'Shablonlarni yuklab boʻlmadi')));
+  };
 
   useEffect(() => {
     void load();
@@ -325,13 +552,7 @@ function Conversation({ chat, onBack, onSent, onSeen }: { chat: TgChat; onBack: 
         : chat.group_kind === 'family'
           ? 'Oila guruhi'
           : 'Guruh · oʻquv guruhiga ulanmagan'
-      : chat.linked === 'student'
-        ? `Oʻquvchi${chat.person?.phone ? ` · ${chat.person.phone}` : ''}`
-        : chat.linked === 'teacher'
-          ? `Ustoz${chat.person?.phone ? ` · ${chat.person.phone}` : ''}`
-        : chat.linked === 'parent'
-          ? `Ota-ona${chat.person?.phone ? ` · ${chat.person.phone}` : ''}`
-          : `${chat.username ? `@${chat.username} · ` : ''}tizimga kirmagan`;
+      : chat.linked ? ROLE[chat.linked][0] : 'Tizimga kirmagan';
 
   return (
     <>
@@ -342,7 +563,19 @@ function Conversation({ chat, onBack, onSent, onSeen }: { chat: TgChat; onBack: 
         <ChatAvatar chat={chat} size={40} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-semibold leading-tight">{chat.person?.name || chat.title}</p>
-          <p className={cn('truncate text-[13px] leading-tight', chat.linked || chat.group_kind === 'class' ? 'text-[#2aabee]' : 'text-[var(--muted-foreground)]')}>{subtitle}</p>
+          <p className="flex items-center gap-2.5 overflow-hidden whitespace-nowrap text-[13px] leading-tight text-[var(--muted-foreground)]">
+            <span className={cn('truncate', (chat.linked || chat.group_kind === 'class') && 'text-[#2aabee]')}>{subtitle}</span>
+            {chat.username && (
+              <a href={`https://t.me/${chat.username}`} target="_blank" rel="noreferrer" className="flex items-center font-medium text-[#1c8fc4] hover:underline">
+                <AtSign className="size-3.5" />{chat.username}
+              </a>
+            )}
+            {chat.person?.phone && (
+              <a href={`tel:${chat.person.phone}`} className="flex items-center gap-1 hover:underline max-sm:hidden">
+                <Phone className="size-3.5" />{chat.person.phone}
+              </a>
+            )}
+          </p>
         </div>
         {chat.linked === 'student' && chat.person && (
           <Link href={`/students/${chat.person.id}`} className="flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-[#2aabee] hover:bg-[#2aabee14]">
@@ -401,7 +634,37 @@ function Conversation({ chat, onBack, onSent, onSeen }: { chat: TgChat; onBack: 
         )}
       </div>
 
+      {templates && (
+        <div className="max-h-48 shrink-0 overflow-y-auto border-t border-[var(--border)] bg-[var(--card)] p-2">
+          {templates.length === 0 && <p className="p-3 text-center text-[13px] text-[var(--muted-foreground)]">Shablon yoʻq</p>}
+          {templates.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                setText(t.content);
+                setTemplates(null);
+                requestAnimationFrame(() => {
+                  const el = area.current;
+                  if (!el) return;
+                  el.focus();
+                  el.style.height = 'auto';
+                  el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+                });
+              }}
+              className="block w-full rounded-[10px] px-3 py-1.5 text-left hover:bg-[color-mix(in_oklab,var(--foreground)_5%,transparent)]"
+            >
+              <span className="block text-[13.5px] font-semibold">{t.name}</span>
+              <span className="block truncate text-[12.5px] text-[var(--muted-foreground)]">{t.content}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       <footer className="flex shrink-0 items-end gap-2 border-t border-[var(--border)] bg-[var(--card)] px-3 py-2.5">
+        <button type="button" onClick={openTemplates} aria-label="Shablonlar" title="Shablon tanlash" className={cn('grid size-[42px] shrink-0 place-items-center rounded-full hover:bg-[#2aabee14]', templates ? 'text-[#2aabee]' : 'text-[var(--muted-foreground)]')}>
+          <LayoutTemplate className="size-5" />
+        </button>
         <textarea
           ref={area}
           rows={1}

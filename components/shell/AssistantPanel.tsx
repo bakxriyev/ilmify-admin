@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUp, Sparkles, Trash2, X } from 'lucide-react';
 import api from '@/lib/api';
@@ -28,6 +29,7 @@ export default function AssistantPanel() {
   const [busy, setBusy] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const pathname = usePathname();
 
   // Per-tab convenience only: the conversation survives page changes in this tab.
   useEffect(() => {
@@ -84,7 +86,10 @@ export default function AssistantPanel() {
             exit={{ opacity: 0, scale: 0.8 }}
             transition={{ type: 'spring', stiffness: 500, damping: 32 }}
             aria-label="AI yordamchini ochish"
-            className="lg-chrome fixed right-4 z-40 flex h-12 items-center gap-2 rounded-full pl-3.5 pr-4 text-[14px] font-semibold text-[var(--foreground)] bottom-[calc(86px+env(safe-area-inset-bottom))] md:bottom-6 md:right-6"
+            className={`lg-chrome fixed right-4 z-40 flex h-12 items-center gap-2 rounded-full pl-3.5 pr-4 text-[14px] font-semibold text-[var(--foreground)] md:right-6 ${
+              // On the Telegram chats page the bottom corner is the send button: stay above it.
+              pathname === '/telegram-bot' ? 'bottom-[calc(170px+env(safe-area-inset-bottom))] md:bottom-24' : 'bottom-[calc(86px+env(safe-area-inset-bottom))] md:bottom-6'
+            }`}
           >
             <span className="grid size-7 place-items-center rounded-full bg-[linear-gradient(140deg,#7c5cff,#0a6cff)] text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.3)]">
               <Sparkles className="size-4" strokeWidth={2} />

@@ -104,7 +104,7 @@ export default function TemplatesPage() {
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>{edit?.id ? 'Shablonni tahrirlash' : 'Yangi shablon'}</DialogTitle>
-            <DialogDescription>{'{ism}'}, {'{familiya}'}, {'{markaz}'} oʻrniga yuborishda tegishli maʼlumot qoʻyiladi.</DialogDescription>
+            <DialogDescription>{'{ism}'}, {'{familiya}'}, {'{markaz}'}, {'{login}'}, {'{parol}'}, {'{havola}'} oʻrniga yuborishda tegishli maʼlumot qoʻyiladi.</DialogDescription>
           </DialogHeader>
           {edit && (
             <div className="space-y-3">

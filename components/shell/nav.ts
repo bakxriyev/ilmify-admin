@@ -1,7 +1,7 @@
 import {
   LayoutGrid, GraduationCap, Users, UserRound, Heart, UsersRound, ClipboardCheck,
   MapPin, CalendarCheck, DoorOpen, Wallet, CalendarDays, Building2, Receipt,
-  Link2, Phone, Sparkles, BookOpen, Bell, BellRing, MessageSquare, Bot, Send,
+  Link2, Phone, Sparkles, BookOpen, Bell, BellRing, PhoneCall, MessageSquare, Bot, Send,
   FileText, MessagesSquare, History, BarChart3, BadgeDollarSign, ShieldCheck,
   Activity, Newspaper, CircleDot, CreditCard, Smartphone, Layers3, CalendarRange, Table2,
   BookOpenCheck, Coins, Library, Mic, Trophy, type LucideIcon, UserPlus } from 'lucide-react';
@@ -131,6 +131,8 @@ export const NAV_SECTIONS: NavSection[] = [
         children: [
           { label: 'Bildirishnomalar', path: '/notifications', icon: Bell, permKey: 'notifications' },
           { label: 'Avto bildirishnoma', path: '/auto-notification', icon: BellRing, permKey: 'notifications' },
+
+          { label: 'Avto qo‘ng‘iroq', path: '/auto-call', icon: PhoneCall, permKey: 'notifications' },
           { label: 'SMS xabarnoma', path: '/sms', icon: MessageSquare, permKey: 'notifications' },
           { label: 'Yangiliklar', path: '/news', icon: Newspaper, permKey: 'notifications' },
           { label: 'Storylar', path: '/stories', icon: CircleDot, permKey: 'notifications' },
