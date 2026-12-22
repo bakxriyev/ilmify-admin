@@ -21,6 +21,7 @@ import {
 } from '@/components/kit';
 import { studentsApi } from '@/services/studentApi';
 import { paymentsApi } from '@/services/paymentsApi';
+import { CallDialog } from '@/components/people/CallDialog';
 import { ParentDialog } from '@/components/people/ParentDialog';
 import { PayDebtDialog } from '@/components/payments/PayDebtDialog';
 import { StudentFinance } from '@/components/finance/StudentFinance';
@@ -74,6 +75,7 @@ export default function StudentDetailPage() {
   const [delOpen, setDelOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
+  const [calling, setCalling] = useState(false);
   // null = closed; { parent: null } = adding a new one.
   const [parentDlg, setParentDlg] = useState<{ parent: any } | null>(null);
   const [tgChats, setTgChats] = useState<Awaited<ReturnType<typeof tgAdminApi.studentChats>>>([]);
@@ -418,13 +420,9 @@ export default function StudentDetailPage() {
                   </Link>
                 </Button>
               )}
-              {student.phone_number && (
-                <Button variant="outline" asChild className="flex-1 md:flex-none md:min-w-[190px]">
-                  <a href={`tel:${student.phone_number}`}>
-                    <Phone /> Qoʻngʻiroq qilish
-                  </a>
-                </Button>
-              )}
+              <Button variant="outline" onClick={() => setCalling(true)} className="flex-1 md:flex-none md:min-w-[190px]">
+                <Phone /> Qoʻngʻiroq qilish
+              </Button>
             </div>
           </div>
         </section>
@@ -823,6 +821,8 @@ export default function StudentDetailPage() {
           </div>
         </Panel>
       </PageShell>
+
+      <CallDialog studentId={calling ? Number(id) : null} onClose={() => setCalling(false)} />
 
       <ParentDialog
         open={!!parentDlg}

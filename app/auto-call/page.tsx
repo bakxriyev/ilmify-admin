@@ -13,21 +13,10 @@ import { PageHeader, PageLoader, PageShell } from '@/components/kit';
 import { autoCallApi, type CallAccount, type CallItem, type CallJob, type CallSettings, type CallTarget } from '@/services/autoCallApi';
 import { apiError } from '@/services/superApi';
 import { cn } from '@/lib/utils';
+import { STATUS } from '@/components/people/callStatus';
+import { CallDialog } from '@/components/people/CallDialog';
+import { CallPicker } from '@/components/people/CallPicker';
 
-const STATUS: Record<string, [string, string]> = {
-  queued: ['Navbatda', 'text-[var(--muted-foreground)]'],
-  calling: ['Qo‘ng‘iroq ketmoqda…', 'text-[var(--accent)]'],
-  answered: ['Ko‘tardi', 'text-[#16a34a]'],
-  no_answer: ['Javob bermadi', 'text-[#d97706]'],
-  declined: ['Rad etdi', 'text-[var(--bad)]'],
-  busy: ['Band', 'text-[#d97706]'],
-  privacy: ['Qo‘ng‘iroq yopiq', 'text-[var(--bad)]'],
-  not_found: ['Topilmadi', 'text-[var(--bad)]'],
-  flood: ['Telegram chekladi', 'text-[var(--bad)]'],
-  signed_out: ['Akkaunt uzilgan', 'text-[var(--bad)]'],
-  failed: ['Xatolik', 'text-[var(--bad)]'],
-  cancelled: ['Bekor qilindi', 'text-[var(--faint)]'],
-};
 const VARS = ['kimga', 'toliq_ism', 'markaz', 'guruh', 'summa', 'holat', 'kun', 'muddat', 'admin_tel'];
 const stamp = (d: string) => new Date(d).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '');
 const who = (k: 'student' | 'parent') => (k === 'parent' ? 'Ota-ona' : 'O‘quvchi');
@@ -147,6 +136,8 @@ export default function AutoCallPage() {
   const [items, setItems] = useState<CallItem[]>([]);
   const [busy, setBusy] = useState<'' | 'save' | 'start' | 'stop'>('');
   const [confirm, setConfirm] = useState<'' | 'start' | 'disconnect'>('');
+
+  const [callFor, setCallFor] = useState<number | null>(null);
 
   const loadTargets = useCallback(async () => {
     setTargets(null);
@@ -303,6 +294,10 @@ export default function AutoCallPage() {
             <Connect phone={account.phone} onDone={setAccount} />
           )}
 
+          <Card title="Bitta odamga qo‘ng‘iroq" hint="O‘quvchini tanlang: o‘ziga yoki ota-onasiga qo‘ng‘iroq qilasiz">
+            <CallPicker onPick={setCallFor} />
+          </Card>
+
           <div className="grid gap-4 lg:grid-cols-2">
             <Card title="Kimga va qachon">
               <Toggle label="Har kuni o‘zi qo‘ng‘iroq qilsin" checked={settings.enabled} onChange={(v) => set('enabled', v)} />
@@ -406,6 +401,17 @@ export default function AutoCallPage() {
             )}
           </Card>
         </div>
+
+        <CallDialog
+          studentId={callFor}
+          onClose={() => {
+            setCallFor(null);
+            void autoCallApi.jobs().then((j) => {
+              setJobs(j);
+              setOpen(j[0]?.id ?? null);
+            }).catch(() => undefined);
+          }}
+        />
 
         <Dialog open={!!confirm} onOpenChange={(v) => !v && setConfirm('')}>
           <DialogContent>
