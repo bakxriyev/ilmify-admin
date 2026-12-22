@@ -2040,7 +2040,7 @@ export default function GroupDetailPage() {
                 Darslarni o'chirish
               </DialogTitle>
               <DialogDescription>
-                Bu amalni ortga qaytarib bo'lmaydi. <span className="font-medium text-[var(--foreground)]">{group.name}</span> guruhidagi barcha {totalLessons} ta dars o'chiriladi.
+                Bu amalni ortga qaytarib bo'lmaydi. <span className="font-medium text-[var(--foreground)]">{group.name}</span> guruhidagi barcha {totalLessons} ta dars va ulardagi davomat yozuvlari o'chiriladi.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>

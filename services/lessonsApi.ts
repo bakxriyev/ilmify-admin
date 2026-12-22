@@ -3,6 +3,9 @@ import api from '@/lib/api';
 export interface Lesson {
   id: string;           // e.g., "484"
   group_id: string;     // e.g., "19"
+  start_time?: string | null;
+  end_time?: string | null;
+  day_type?: string;
   date: string;         // ISO string: "1111-11-13T00:00:00.000Z"
   time: string;         // "11:11:00"
   parity: 'odd' | 'even' | 'everyday' | null;
@@ -13,7 +16,9 @@ export interface Lesson {
 }
 
 export interface CreateLessonRequest {
-  group_id: string;
+  group_id: number;
+  start_time?: string;
+  end_time?: string;
   date: string;         // Format: YYYY-MM-DD (will be sent as is)
   time: string;         // Format: HH:mm (backend expects HH:mm:ss, we'll append ':00')
   parity?: 'odd' | 'even' | 'everyday' | null;
@@ -71,6 +76,19 @@ export const lessonsApi = {
       console.error(`Error deleting lesson ${id}:`, error);
       throw error;
     }
+  },
+
+  /**
+   * Delete the picked lessons, one request each (their attendance goes with them).
+   * DELETE /lessons/{lessonId}
+   */
+  deleteMany: async (lessonIds: number[]): Promise<number> => {
+    let done = 0;
+    for (let i = 0; i < lessonIds.length; i += 5) {
+      const part = await Promise.allSettled(lessonIds.slice(i, i + 5).map((id) => api.delete(`/lessons/${id}`)));
+      done += part.filter((r) => r.status === 'fulfilled').length;
+    }
+    return done;
   },
 
   /**

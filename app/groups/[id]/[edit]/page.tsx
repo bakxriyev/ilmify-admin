@@ -13,15 +13,14 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
-  AlertCircle, ArrowLeft, Save, Plus, Trash2, DoorOpen, Check, ChevronsUpDown,
-  UserCheck, Users, Wallet, Layers, School, GraduationCap, Calendar, Clock,
+  AlertCircle, ArrowLeft, Save, DoorOpen, Check, ChevronsUpDown,
+  UserCheck, Users, Wallet, Layers, School, GraduationCap,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { groupsApi, type Group, type UpdateGroupRequest } from '@/services/groupsApi';
-import { lessonsApi, type Lesson, type CreateLessonRequest } from '@/services/lessonsApi';
+import { LessonsManager } from '@/components/groups/LessonsManager';
 import { teachersApi, type Teacher } from '@/services/teachersApi';
 import { roomsApi, type Room } from '@/services/roomsApi';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import toast from 'react-hot-toast';
 import { BranchField } from '@/components/shell/BranchField';
 
@@ -53,18 +52,6 @@ export default function EditGroupPage() {
   const [supportTeacherSearch, setSupportTeacherSearch] = useState('');
   const [priceText, setPriceText] = useState('');
 
-  const [lessons, setLessons] = useState<Lesson[]>([]);
-  const [lessonsLoading, setLessonsLoading] = useState(false);
-  const [lessonFormOpen, setLessonFormOpen] = useState(false);
-  const [lessonFormData, setLessonFormData] = useState<CreateLessonRequest>({
-    group_id: groupId,
-    date: '',
-    time: '',
-    parity: undefined,
-  });
-  const [lessonsOpen, setLessonsOpen] = useState(true);
-
-  const monthNames = ['Yanvar','Fevral','Mart','Aprel','May','Iyun','Iyul','Avgust','Sentabr','Oktabr','Noyabr','Dekabr'];
   const selectedRoom = rooms.find(r => r.id === formData.room_id);
   const selectedMainTeacher = mainTeachers.find(t => t.id.toString() === formData.teacher_id);
   const selectedSupportTeacher = supportTeachers.find(t => t.id.toString() === formData.support_teacher_id);
@@ -83,12 +70,11 @@ export default function EditGroupPage() {
         setBranchId((groupData as any).branch_id ? Number((groupData as any).branch_id) : null);
         setFormData({
           name: groupData.name,
-          teacher_id: String(groupData.teacher_id),
+          teacher_id: groupData.teacher_id ? String(groupData.teacher_id) : '',
           support_teacher_id: groupData.support_teacher_id ? String(groupData.support_teacher_id) : '',
           room_id: groupData.room_id ? String(groupData.room_id) : '',
-          monthly_price: groupData.monthly_price,
         });
-        setPriceText(groupData.monthly_price ? String(groupData.monthly_price) : '');
+        setPriceText(Number(groupData.monthly_price) ? String(Math.round(Number(groupData.monthly_price))) : '');
 
         const teachers = teachersRes.data;
         setMainTeachers(teachers.filter(t => t.teacher_type === 'MAIN_TEACHER'));
@@ -100,7 +86,6 @@ export default function EditGroupPage() {
           setRooms(roomsRes.data);
         }
 
-        await fetchLessons();
       } catch (err: any) {
         toast.error(err.message || "Ma'lumotlarni yuklashda xatolik");
       } finally {
@@ -110,18 +95,6 @@ export default function EditGroupPage() {
     };
     fetchAll();
   }, [groupId]);
-
-  const fetchLessons = async () => {
-    try {
-      setLessonsLoading(true);
-      const data = await lessonsApi.getByGroup(groupId);
-      setLessons(data);
-    } catch {
-      toast.error("Darslarni yuklashda xatolik");
-    } finally {
-      setLessonsLoading(false);
-    }
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -142,7 +115,7 @@ export default function EditGroupPage() {
         payload.support_teacher_id = null;
       }
       payload.room_id = formData.room_id ? Number(formData.room_id) : null;
-      payload.monthly_price = priceText ? Number(priceText) : undefined;
+      payload.monthly_price = Number(priceText || 0);
       const moved = !!branchId && Number((group as any)?.branch_id) !== branchId;
       if (moved) {
         payload.branch_id = branchId;
@@ -157,47 +130,6 @@ export default function EditGroupPage() {
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const handleLessonSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!lessonFormData.date || !lessonFormData.time) {
-      toast.error('Sana va vaqt majburiy');
-      return;
-    }
-
-    try {
-      await lessonsApi.create({
-        ...lessonFormData,
-        group_id: groupId,
-      });
-      toast.success('Dars muvaffaqiyatli yaratildi!');
-      await fetchLessons();
-      setLessonFormOpen(false);
-      resetLessonForm();
-    } catch (err: any) {
-      toast.error(err.message || 'Darsni yaratishda xatolik');
-    }
-  };
-
-  const handleDeleteLesson = async (id: string) => {
-    if (!confirm('Bu darsni o\'chirishga ishonchingiz komilmi?')) return;
-    try {
-      await lessonsApi.delete(id);
-      toast.success('Dars muvaffaqiyatli o\'chirildi!');
-      await fetchLessons();
-    } catch (err: any) {
-      toast.error(err.message || 'Darsni o\'chirishda xatolik');
-    }
-  };
-
-  const resetLessonForm = () => {
-    setLessonFormData({
-      group_id: groupId,
-      date: '',
-      time: '',
-      parity: undefined,
-    });
   };
 
   if (loading || fetchingMeta) {
@@ -319,7 +251,6 @@ export default function EditGroupPage() {
                             onChange={(e) => {
                               const digits = e.target.value.replace(/\D/g, '');
                               setPriceText(digits);
-                              setFormData({ ...formData, monthly_price: digits ? Number(digits) : undefined });
                             }}
                             placeholder="Masalan, 600000"
                             className="h-11 text-sm rounded-xl border-gray-300 focus:border-blue-400 focus:ring-blue-400 transition-all"
@@ -551,167 +482,6 @@ export default function EditGroupPage() {
                       </div>
                     </div>
 
-                    {/* Lessons section */}
-                    <div className="border-t border-gray-100 pt-7">
-                      <div className="flex items-center justify-between mb-5">
-                        <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2">
-                          <div className="p-1.5 bg-amber-50 rounded-lg"><Calendar className="h-4 w-4 text-amber-600" /></div>
-                          Darslar
-                        </h2>
-                        <Button
-                          type="button"
-                          onClick={() => {
-                            resetLessonForm();
-                            setLessonFormOpen(true);
-                          }}
-                          className="h-9 text-xs rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700 text-white shadow-sm"
-                        >
-                          <Plus className="h-3.5 w-3.5 mr-1" /> Dars qo'shish
-                        </Button>
-                      </div>
-
-                      {lessonFormOpen && (
-                        <Card className="mb-5 border border-amber-200/80 bg-amber-50/30 shadow-sm rounded-xl overflow-hidden">
-                          <div className="bg-gradient-to-r from-amber-500 to-orange-600 px-4 py-2.5">
-                            <h3 className="text-sm font-semibold text-white">Yangi dars</h3>
-                          </div>
-                          <CardContent className="p-4">
-                            <form onSubmit={handleLessonSubmit} className="space-y-4">
-                              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <div className="space-y-2">
-                                  <Label htmlFor="lesson-date" className="text-gray-700 text-sm">Sana *</Label>
-                                  <Input
-                                    id="lesson-date"
-                                    type="date"
-                                    value={lessonFormData.date}
-                                    onChange={(e) => setLessonFormData({ ...lessonFormData, date: e.target.value })}
-                                    required
-                                    className="h-10 text-sm rounded-xl border-gray-300"
-                                  />
-                                </div>
-                                <div className="space-y-2">
-                                  <Label htmlFor="lesson-time" className="text-gray-700 text-sm">Vaqt *</Label>
-                                  <Input
-                                    id="lesson-time"
-                                    type="time"
-                                    value={lessonFormData.time}
-                                    onChange={(e) => setLessonFormData({ ...lessonFormData, time: e.target.value })}
-                                    required
-                                    className="h-10 text-sm rounded-xl border-gray-300"
-                                  />
-                                </div>
-                                <div className="space-y-2">
-                                  <Label htmlFor="lesson-parity" className="text-gray-700 text-sm">Hafta rejimi</Label>
-                                  <Select
-                                    value={lessonFormData.parity || ''}
-                                    onValueChange={(value: 'odd' | 'even' | 'everyday') => setLessonFormData({ ...lessonFormData, parity: value, weekdays: value === 'everyday' ? lessonFormData.weekdays || 'mon-sat' : undefined })}
-                                  >
-                                    <SelectTrigger className="h-10 text-sm rounded-xl border-gray-300">
-                                      <SelectValue placeholder="Rejimni tanlang" />
-                                    </SelectTrigger>
-                                    <SelectContent className="rounded-xl border-gray-200 bg-white shadow-lg">
-                                      <SelectItem value="odd">Toq haftalar</SelectItem>
-                                      <SelectItem value="even">Juft haftalar</SelectItem>
-                                      <SelectItem value="everyday">Har kuni</SelectItem>
-                                    </SelectContent>
-                                  </Select>
-                                  {lessonFormData.parity === 'everyday' && (
-                                    <Select
-                                      value={lessonFormData.weekdays || 'mon-sat'}
-                                      onValueChange={(value: 'mon-fri' | 'mon-sat') => setLessonFormData({ ...lessonFormData, weekdays: value })}
-                                    >
-                                      <SelectTrigger className="h-10 text-sm rounded-xl border-gray-300">
-                                        <SelectValue placeholder="Ish kunlari" />
-                                      </SelectTrigger>
-                                      <SelectContent className="rounded-xl border-gray-200 bg-white shadow-lg">
-                                        <SelectItem value="mon-fri">Dushanbadan Jumagacha</SelectItem>
-                                        <SelectItem value="mon-sat">Dushanbadan Shanbagacha</SelectItem>
-                                      </SelectContent>
-                                    </Select>
-                                  )}
-                                </div>
-                              </div>
-                              <div className="flex justify-end gap-2">
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  onClick={() => {
-                                    setLessonFormOpen(false);
-                                    resetLessonForm();
-                                  }}
-                                  className="h-9 text-xs rounded-xl"
-                                >
-                                  Bekor qilish
-                                </Button>
-                                <Button type="submit" className="h-9 text-xs rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 text-white shadow-sm">
-                                  Dars yaratish
-                                </Button>
-                              </div>
-                            </form>
-                          </CardContent>
-                        </Card>
-                      )}
-
-                      <Collapsible open={lessonsOpen} onOpenChange={setLessonsOpen}>
-                        <CollapsibleTrigger asChild>
-                          <Button variant="ghost" className="w-full flex justify-between text-gray-900 hover:bg-gray-50 transition-all rounded-xl h-10">
-                            <span className="font-medium">{lessons.length} ta dars</span>
-                            <span className="text-xs text-gray-500">{lessonsOpen ? 'Yashirish' : 'Ko\'rsatish'}</span>
-                          </Button>
-                        </CollapsibleTrigger>
-                        <CollapsibleContent className="space-y-2 mt-2">
-                          {lessonsLoading ? (
-                            <div className="space-y-2">
-                              <Skeleton className="h-12 w-full rounded-lg" />
-                              <Skeleton className="h-12 w-full rounded-lg" />
-                            </div>
-                          ) : lessons.length === 0 ? (
-                            <p className="text-gray-500 text-sm py-4 text-center">Hali darslar yo'q.</p>
-                          ) : (
-                            lessons.map((lesson) => {
-                              const lessonDate = new Date(lesson.date);
-                              const formattedDate = `${lessonDate.getDate()} ${monthNames[lessonDate.getMonth()]} ${lessonDate.getFullYear()}`;
-                              return (
-                                <div
-                                  key={lesson.id}
-                                  className="flex items-center justify-between p-3.5 bg-white border border-gray-200 rounded-xl transition-all hover:shadow-md hover:border-gray-300"
-                                >
-                                  <div className="flex items-center gap-3">
-                                    <div className="p-2 bg-amber-50 rounded-lg">
-                                      <Calendar className="h-4 w-4 text-amber-600" />
-                                    </div>
-                                    <div>
-                                      <div className="font-medium text-gray-900 text-sm">
-                                        {formattedDate} soat {lesson.time.slice(0,5)}
-                                      </div>
-                                      {lesson.parity && (
-                                        <span className={`text-xs px-2 py-0.5 rounded-full mt-0.5 inline-block ${
-                                          lesson.parity === 'odd'
-                                            ? 'bg-amber-50 text-amber-700'
-                                            : lesson.parity === 'everyday'
-                                            ? 'bg-green-50 text-green-700'
-                                            : 'bg-gray-100 text-gray-600'
-                                        }`}>
-                                          {lesson.parity === 'odd' ? 'Toq' : lesson.parity === 'everyday' ? 'Har kuni' : 'Juft'} hafta
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => handleDeleteLesson(lesson.id)}
-                                    className="h-9 w-9 p-0 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg"
-                                  >
-                                    <Trash2 className="h-4 w-4" />
-                                  </Button>
-                                </div>
-                              );
-                            })
-                          )}
-                        </CollapsibleContent>
-                      </Collapsible>
-                    </div>
                   </div>
 
                   {/* Footer */}
@@ -746,6 +516,8 @@ export default function EditGroupPage() {
                 </CardContent>
               </form>
             </Card>
+
+            <LessonsManager groupId={Number(groupId)} parity={(group as any).parity} weekdays={(group as any).weekdays} />
 
           </div>
         </div>

@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { BookA, CalendarRange, Copy, Layers3, ListChecks, Loader2, Pencil, Plus, Settings2, Trash2 } from 'lucide-react';
+import { ArrowLeft, BookOpen, ChevronRight, Copy, Loader2, Pencil, Plus, Settings2, Trash2 } from 'lucide-react';
 import Layout from '@/components/Layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,13 +15,49 @@ import { lmsApi, THEME_BG, type Level, type Theme, type Unit } from '@/services/
 import { apiError, type CenterFeatures } from '@/services/superApi';
 import { PageHead } from '@/components/super/kit';
 import { ThemePick } from '@/components/lms/ThemePick';
-import { cn } from '@/lib/utils';
+
+/** Cover colours of the books, taken in the order of the levels. */
+const COVERS = ['#7a4fd6', '#d6453d', '#e07a1f', '#1f9d6b', '#2f6fe0', '#22346b', '#138a8a', '#8a5a3c'];
+const coverBg = (c: string) => `linear-gradient(155deg, ${c}, color-mix(in oklab, ${c} 62%, black))`;
+
+type Book = { id: number | 'none'; name: string; title: string; series: string; color: string; units: Unit[]; level: Level | null };
+
+/** "Starter (face2face)" is printed as the title "Starter" with the series "face2face". */
+function makeBooks(levels: Level[], units: Unit[]): Book[] {
+  const books: Book[] = levels.map((l, i) => {
+    const m = l.name.match(/^(.*?)\s*\(([^)]*)\)\s*$/);
+    return { id: l.id, name: l.name, title: m?.[1] || l.name, series: m?.[2] || '', color: COVERS[i % COVERS.length], units: units.filter((u) => u.level_id === l.id), level: l };
+  });
+  const loose = units.filter((u) => !books.some((b) => b.id === u.level_id));
+  if (loose.length) books.push({ id: 'none', name: 'Darajasiz', title: 'Darajasiz', series: '', color: '#5b6474', units: loose, level: null });
+  return books;
+}
+
+/** Lessons "1A, 1B" (or "6.1, 6.2") make the chapter "Unit 1" (6) of the contents page. */
+function makeChapters(units: Unit[]) {
+  const map = new Map<string, Unit[]>();
+  for (const u of units) {
+    const key = u.code.trim().match(/^\d+/)?.[0] || '';
+    map.set(key, [...(map.get(key) || []), u]);
+  }
+  return [...map.entries()].sort(([a], [b]) => (a ? Number(a) : Infinity) - (b ? Number(b) : Infinity));
+}
+
+const sum = (units: Unit[], k: 'exercises' | 'words') => units.reduce((n, u) => n + (u.counts?.[k] || 0), 0);
 
 export default function UnitsPage() {
+  return (
+    <Suspense>
+      <Units />
+    </Suspense>
+  );
+}
+
+function Units() {
   const router = useRouter();
+  const open = useSearchParams().get('level');
   const [levels, setLevels] = useState<{ levels: Level[]; unassigned: number } | null>(null);
   const [units, setUnits] = useState<Unit[] | null>(null);
-  const [level, setLevel] = useState<number | 'all'>('all');
   const [features, setFeatures] = useState<CenterFeatures | null>(null);
   const [newUnit, setNewUnit] = useState(false);
   const [levelDlg, setLevelDlg] = useState<Level | 'new' | null>(null);
@@ -48,22 +84,40 @@ export default function UnitsPage() {
     };
   }, [tick]);
 
-  const shown = useMemo(() => (units || []).filter((u) => level === 'all' || u.level_id === level), [units, level]);
-  const current = levels?.levels.find((l) => l.id === level);
+  const books = levels && units ? makeBooks(levels.levels, units) : null;
+  const book = books?.find((b) => String(b.id) === open);
+
+  const duplicate = async (u: Unit) => {
+    try {
+      const n = await lmsApi.duplicateUnit(u.id);
+      toast.success('Nusxa olindi');
+      router.push(`/lms/units/${n.id}`);
+    } catch (e) {
+      toast.error(apiError(e));
+    }
+  };
 
   return (
     <Layout>
       <div className="mx-auto w-full max-w-6xl space-y-5 p-4 md:p-6">
-        <PageHead
-          title="Unitlar"
-          sub="Har bir unitda lug‘at, video dars, mashqlar va film. Dars jadvalida kunlarga biriktirasiz — o‘quvchi o‘sha kuni ochiladi."
-          action={
-            <>
-              <Button variant="outline" onClick={() => setTuning(true)}><Settings2 /> Coin va qulf</Button>
-              <Button onClick={() => setNewUnit(true)}><Plus /> Yangi unit</Button>
-            </>
-          }
-        />
+        {open && (
+          <Link href="/lms/units" className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+            <ArrowLeft className="size-4" /> Barcha kitoblar
+          </Link>
+        )}
+
+        {!open && (
+          <PageHead
+            title="Unitlar"
+            sub="Har bir daraja — bitta kitob. Kitobni oching va kerakli darsni tanlang."
+            action={
+              <>
+                <Button variant="outline" onClick={() => setTuning(true)}><Settings2 /> Coin va qulf</Button>
+                <Button onClick={() => setNewUnit(true)}><Plus /> Yangi unit</Button>
+              </>
+            }
+          />
+        )}
 
         {features && features.homework_mode !== 'units' && (
           <p className="rounded-[14px] border border-[color-mix(in_oklab,var(--warn)_40%,transparent)] bg-[color-mix(in_oklab,var(--warn)_10%,transparent)] px-4 py-3 text-[13.5px]">
@@ -71,110 +125,127 @@ export default function UnitsPage() {
           </p>
         )}
 
-        <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Darajalar">
-          <Chip active={level === 'all'} onClick={() => setLevel('all')}>Hammasi <Count n={units?.length} /></Chip>
-          {levels?.levels.map((l) => (
-            <Chip key={l.id} active={level === l.id} onClick={() => setLevel(l.id)}>
-              {l.name} <Count n={l.units} />
-            </Chip>
-          ))}
-          <button type="button" onClick={() => setLevelDlg('new')} className="inline-flex h-9 items-center gap-1 rounded-full px-3 text-[13px] font-medium text-[var(--accent-ink)] hover:bg-[var(--accent-soft)]">
-            <Plus className="size-3.5" /> Daraja
-          </button>
-          {current && (
-            <button type="button" onClick={() => setLevelDlg(current)} aria-label={`${current.name} darajasini tahrirlash`} className="grid size-9 place-items-center rounded-full text-[var(--faint)] hover:bg-[color-mix(in_oklab,var(--foreground)_6%,transparent)] hover:text-[var(--foreground)]">
-              <Pencil className="size-3.5" />
-            </button>
-          )}
-        </div>
-
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {units === null && [0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-[176px] rounded-[22px]" />)}
-          {units && shown.length === 0 && (
-            <li className="lg-surface col-span-full rounded-[22px] px-6 py-14 text-center">
-              <span className="mx-auto grid size-12 place-items-center rounded-[16px] bg-[var(--accent-soft)] text-[var(--accent-ink)]"><Layers3 className="size-6" /></span>
-              <p className="mt-3 font-semibold">Unit yo‘q</p>
-              <p className="mx-auto mt-1 max-w-sm text-sm text-[var(--muted-foreground)]">Birinchi unitni yarating: masalan, «6.1 Daily routines». Keyin ichiga so‘zlar va mashqlar qo‘shasiz.</p>
-              <Button className="mt-4" onClick={() => setNewUnit(true)}><Plus /> Yangi unit</Button>
-            </li>
-          )}
-          {shown.map((u) => (
-            <li key={u.id}>
-              <UnitCard
-                u={u}
-                levelName={levels?.levels.find((l) => l.id === u.level_id)?.name}
-                onDuplicate={async () => {
-                  try {
-                    const n = await lmsApi.duplicateUnit(u.id);
-                    toast.success('Nusxa olindi');
-                    router.push(`/lms/units/${n.id}`);
-                  } catch (e) {
-                    toast.error(apiError(e));
-                  }
-                }}
-              />
-            </li>
-          ))}
-        </ul>
+        {!books ? (
+          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4">
+            {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="aspect-[3/4] rounded-[18px]" />)}
+          </div>
+        ) : !open ? (
+          <Shelf books={books} onAdd={() => setLevelDlg('new')} />
+        ) : book ? (
+          <OpenBook book={book} onAdd={() => setNewUnit(true)} onEdit={book.level ? () => setLevelDlg(book.level) : undefined} onDuplicate={duplicate} />
+        ) : (
+          <p className="text-sm text-[var(--muted-foreground)]">Kitob topilmadi yoki o‘chirilgan.</p>
+        )}
       </div>
 
       <NewUnitDialog
         open={newUnit}
         levels={levels?.levels || []}
-        level={typeof level === 'number' ? level : null}
+        level={book && typeof book.id === 'number' ? book.id : null}
         onClose={() => setNewUnit(false)}
         onCreated={(u) => router.push(`/lms/units/${u.id}`)}
       />
-      <LevelDialog level={levelDlg} onClose={() => setLevelDlg(null)} onDone={(deleted) => { if (deleted) setLevel('all'); setTick((t) => t + 1); }} />
+      <LevelDialog level={levelDlg} onClose={() => setLevelDlg(null)} onDone={(deleted) => { if (deleted) router.replace('/lms/units'); setTick((t) => t + 1); }} />
       {features && <TuningDialog open={tuning} f={features} onClose={() => setTuning(false)} onSaved={setFeatures} />}
     </Layout>
   );
 }
 
-function Count({ n }: { n?: number }) {
-  return <span className="tabular-nums text-[var(--faint)]">{n ?? ''}</span>;
-}
-
-function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+/** A closed book: spine on the left, page edges on the right. */
+function Cover({ book, className = '' }: { book: Book; className?: string }) {
   return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      onClick={onClick}
-      className={cn('inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[13.5px] font-medium transition-colors', active ? 'bg-[var(--foreground)] text-[var(--background)] [&_span]:text-[color-mix(in_oklab,var(--background)_65%,transparent)]' : 'bg-[color-mix(in_oklab,var(--foreground)_5%,transparent)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]')}
-    >
-      {children}
-    </button>
+    <span className={`relative block aspect-[3/4] [container-type:inline-size] ${className}`}>
+      <span aria-hidden className="absolute inset-y-[3%] -right-[5px] w-3 rounded-r-[6px] bg-[repeating-linear-gradient(90deg,#f8f6f1_0_1.5px,#d9d4c8_1.5px_2.5px)] shadow-sm" />
+      <span className="absolute inset-0 flex flex-col overflow-hidden rounded-l-[8px] rounded-r-[16px] p-[9%] pl-[15%] text-white shadow-[0_22px_34px_-20px_rgb(15_23_42/0.75)]" style={{ background: coverBg(book.color) }}>
+        <span aria-hidden className="absolute inset-y-0 left-0 w-[7%] bg-black/25" />
+        <span aria-hidden className="absolute inset-y-0 left-[7%] w-px bg-white/35" />
+        <span aria-hidden className="absolute -bottom-[18%] -right-[18%] aspect-square w-[85%] rounded-full border-[18px] border-white/10" />
+        <span className="min-h-[1.4em] text-[12px] font-semibold uppercase tracking-[0.16em] text-white/75">{book.series}</span>
+        <span className="mt-2 line-clamp-4 break-words text-[clamp(13px,11cqw,28px)] font-bold leading-[1.12] tracking-[-0.02em]">{book.title}</span>
+        <span className="mt-auto block text-[12.5px] font-medium text-white/80">{book.units.length} ta dars</span>
+      </span>
+    </span>
   );
 }
 
-function UnitCard({ u, levelName, onDuplicate }: { u: Unit; levelName?: string; onDuplicate: () => void }) {
-  const bg = THEME_BG[u.theme] || THEME_BG.green;
-  const c = u.counts || { words: 0, exercises: 0, tasks: 0, lessons: 0 };
-  const empty = !c.words && !c.tasks;
+function Shelf({ books, onAdd }: { books: Book[]; onAdd: () => void }) {
   return (
-    <div className="group relative overflow-hidden rounded-[22px] text-white shadow-[0_14px_32px_-22px_rgb(15_23_42/0.6)] transition-transform duration-200 ease-out hover:-translate-y-0.5" style={{ background: `linear-gradient(150deg, ${bg}, color-mix(in oklab, ${bg} 72%, black))` }}>
-      <Link href={`/lms/units/${u.id}`} className="block p-5 pb-4 outline-none focus-visible:ring-2 focus-visible:ring-white/70">
-        <span aria-hidden className="pointer-events-none absolute -right-6 -top-10 text-[120px] font-black leading-none tracking-[-0.06em] text-white/[0.09]">{u.code || '•'}</span>
-        <p className="text-[12.5px] font-medium text-white/70">{[u.code && `Unit ${u.code}`, levelName].filter(Boolean).join(' · ') || 'Unit'}</p>
-        <p className="mt-1 line-clamp-2 min-h-[2.5em] text-[20px] font-semibold leading-[1.2] tracking-[-0.015em]">{u.title}</p>
-        <div className="mt-4 flex flex-wrap gap-1.5 text-[12px] font-medium">
-          <Tag icon={<BookA className="size-3.5" />}>{c.words} so‘z</Tag>
-          <Tag icon={<ListChecks className="size-3.5" />}>{c.exercises} mashq · {c.tasks} topshiriq</Tag>
-          <Tag icon={<CalendarRange className="size-3.5" />}>{c.lessons ? `${c.lessons} dars` : 'kunga biriktirilmagan'}</Tag>
+    <ul className="grid grid-cols-2 gap-x-5 gap-y-7 sm:grid-cols-3 lg:grid-cols-4">
+      {books.map((b) => (
+        <li key={b.id}>
+          <Link href={`/lms/units?level=${b.id}`} className="group block rounded-[16px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ink)]">
+            <Cover book={b} className="transition-transform duration-200 ease-out group-hover:-translate-y-1.5 group-hover:-rotate-1" />
+            <span className="mt-3 block truncate text-[14px] font-semibold">{b.name}</span>
+            <span className="block text-[12.5px] tabular-nums text-[var(--muted-foreground)]">{makeChapters(b.units).filter(([k]) => k).length} unit · {sum(b.units, 'exercises')} mashq</span>
+          </Link>
+        </li>
+      ))}
+      <li>
+        <button type="button" onClick={onAdd} className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-2 rounded-[16px] border-2 border-dashed border-[var(--border-strong)] text-[13.5px] font-medium text-[var(--muted-foreground)] transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--accent-ink)]">
+          <Plus className="size-6" /> Yangi daraja
+        </button>
+      </li>
+    </ul>
+  );
+}
+
+/** The contents page of one book: chapters with the names of their lessons. */
+function OpenBook({ book, onAdd, onEdit, onDuplicate }: { book: Book; onAdd: () => void; onEdit?: () => void; onDuplicate: (u: Unit) => void }) {
+  return (
+    <>
+      <header className="flex flex-wrap items-center gap-5">
+        <Cover book={book} className="w-[132px] shrink-0 sm:w-[156px]" />
+        <div className="min-w-0 flex-1">
+          {book.series && <p className="text-[12.5px] font-semibold uppercase tracking-[0.16em] text-[var(--muted-foreground)]">{book.series}</p>}
+          <h1 className="text-[30px] font-bold leading-tight tracking-[-0.025em]">{book.title}</h1>
+          <p className="mt-1 text-sm tabular-nums text-[var(--muted-foreground)]">{book.units.length} ta dars · {sum(book.units, 'exercises')} mashq{sum(book.units, 'words') > 0 && ` · ${sum(book.units, 'words')} so‘z`}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button onClick={onAdd}><Plus /> Yangi unit</Button>
+            {onEdit && <Button variant="outline" onClick={onEdit}><Pencil /> Darajani tahrirlash</Button>}
+          </div>
         </div>
-        {empty && <p className="mt-3 text-[12.5px] text-white/75">Hali bo‘sh — ichiga kiring va to‘ldiring</p>}
+      </header>
+
+      <section aria-label="Mundarija" className="lg-surface relative overflow-hidden rounded-[18px] px-4 py-6 sm:px-8">
+        <span aria-hidden className="absolute inset-y-0 left-0 w-1.5" style={{ background: book.color }} />
+        <h2 className="mb-5 flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.16em] text-[var(--muted-foreground)]"><BookOpen className="size-4" /> Mundarija</h2>
+        {book.units.length === 0 && <p className="py-8 text-center text-sm text-[var(--muted-foreground)]">Bu kitobda hali dars yo‘q. «Yangi unit» tugmasi bilan qo‘shing.</p>}
+        <div className="gap-x-12 lg:columns-2 lg:[column-rule:1px_solid_var(--border)]">
+          {makeChapters(book.units).map(([key, list]) => (
+            <div key={key || 'other'} className="mb-7 break-inside-avoid">
+              <h3 className="flex items-baseline gap-3 border-b-2 pb-1.5" style={{ borderColor: book.color }}>
+                <span className="text-[19px] font-bold tracking-[-0.015em]">{key ? `Unit ${key}` : 'Boshqa darslar'}</span>
+                <span className="ml-auto text-[12px] tabular-nums text-[var(--muted-foreground)]">{sum(list, 'exercises')} mashq</span>
+              </h3>
+              <ul className="divide-y divide-[var(--border)]">
+                {list.map((u) => <LessonRow key={u.id} u={u} color={book.color} onDuplicate={() => onDuplicate(u)} />)}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
+function LessonRow({ u, color, onDuplicate }: { u: Unit; color: string; onDuplicate: () => void }) {
+  const c = u.counts || { words: 0, exercises: 0, tasks: 0, lessons: 0 };
+  const info = [c.exercises ? `${c.exercises} mashq` : 'hali bo‘sh', c.words && `${c.words} so‘z`, c.lessons && `${c.lessons} darsga biriktirilgan`].filter(Boolean).join(' · ');
+  return (
+    <li className="group flex items-center gap-1">
+      <Link href={`/lms/units/${u.id}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-[10px] py-2.5 pr-1 outline-none transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)] focus-visible:ring-2 focus-visible:ring-[var(--accent-ink)]">
+        <span className="grid h-9 min-w-11 shrink-0 place-items-center rounded-[9px] px-1.5 text-[13.5px] font-bold text-white" style={{ background: u.code ? coverBg(color) : THEME_BG[u.theme] || color }}>{u.code || '•'}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] font-semibold leading-tight">{u.title}</span>
+          <span className="mt-0.5 block truncate text-[12.5px] tabular-nums text-[var(--muted-foreground)]">{info}</span>
+        </span>
+        <ChevronRight className="size-4 shrink-0 text-[var(--faint)] transition-transform group-hover:translate-x-0.5" />
       </Link>
-      <button type="button" onClick={onDuplicate} aria-label={`${u.title} unitidan nusxa olish`} className="absolute right-3 top-3 grid size-8 place-items-center rounded-full bg-white/15 text-white opacity-0 backdrop-blur-md transition-opacity duration-150 hover:bg-white/25 focus-visible:opacity-100 group-hover:opacity-100 max-md:opacity-100">
+      <button type="button" onClick={onDuplicate} aria-label={`${u.title} unitidan nusxa olish`} className="grid size-8 shrink-0 place-items-center rounded-full text-[var(--faint)] opacity-0 transition-opacity hover:bg-[color-mix(in_oklab,var(--foreground)_6%,transparent)] hover:text-[var(--foreground)] focus-visible:opacity-100 group-hover:opacity-100 max-md:opacity-100">
         <Copy className="size-3.5" />
       </button>
-    </div>
+    </li>
   );
-}
-
-function Tag({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
-  return <span className="inline-flex h-6 items-center gap-1 rounded-full bg-white/15 px-2 backdrop-blur-sm">{icon}{children}</span>;
 }
 
 function NewUnitDialog({ open, levels, level, onClose, onCreated }: { open: boolean; levels: Level[]; level: number | null; onClose: () => void; onCreated: (u: Unit) => void }) {

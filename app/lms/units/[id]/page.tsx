@@ -56,8 +56,8 @@ export default function UnitPage({ params }: { params: Promise<{ id: string }> }
   return (
     <Layout>
       <div className="mx-auto w-full max-w-5xl space-y-5 p-4 md:p-6">
-        <Link href="/lms/units" className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
-          <ArrowLeft className="size-4" /> Unitlar
+        <Link href={u?.level_id ? `/lms/units?level=${u.level_id}` : '/lms/units'} className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+          <ArrowLeft className="size-4" /> {u?.level_id ? 'Mundarija' : 'Unitlar'}
         </Link>
 
         {!u ? (
