@@ -7,14 +7,12 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select';
 import { CalendarDays, Clock, Loader2 } from 'lucide-react';
 import { groupsApi } from '@/services/groupsApi';
 import { lessonsApi } from '@/services/lessonsApi';
 import { lessonDays } from '@/lib/lessonDays';
 import toast from 'react-hot-toast';
+import { cn } from '@/lib/utils';
 
 interface Props {
   open: boolean;
@@ -90,82 +88,86 @@ export default function GenerateLessonsModal({ open, onOpenChange, groupId, onSu
     }
   };
 
+  const months = Number(durationMonths);
+  const planned = startDate && Number.isInteger(months) && months >= 1 && months <= 36 ? lessonDays(startDate, months, parity, weekdays) : [];
+  const skip = new Set(takenDays || []);
+  const fresh = planned.filter((d) => !skip.has(d));
+  const human = (d: string) => `${d.slice(8)}.${d.slice(5, 7)}.${d.slice(0, 4)}`;
+  const chip = (on: boolean) =>
+    cn('rounded-[14px] border px-3 py-2 text-left text-[13px] font-semibold transition-colors',
+      on ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]' : 'border-[var(--border)] hover:border-[var(--accent)]');
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2.5">
-            <span className="grid size-9 shrink-0 place-items-center rounded-[12px] bg-[color-mix(in_oklab,var(--accent)_12%,transparent)] text-[var(--accent-ink)]">
+            <span className="grid size-9 shrink-0 place-items-center rounded-[12px] bg-[var(--accent-soft)] text-[var(--accent-ink)]">
               <CalendarDays className="size-4" />
             </span>
-            Darslar yaratish
+            Jadval bo‘yicha darslar
           </DialogTitle>
-          <DialogDescription>
-            Tanlangan kunlarga darslar birdan yaratiladi. Darsi bor kunlar takrorlanmaydi.
-          </DialogDescription>
+          <DialogDescription>Kunlarni va muddatni tanlang. Darsi bor kunlar takrorlanmaydi.</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="grid grid-cols-[1fr_120px] gap-3">
-            <div>
-              <Label htmlFor="generate-start-date" className="text-[13px]">Boshlanish sanasi</Label>
-              <Input
-                id="generate-start-date"
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="mt-1.5"
-              />
+          <div className="space-y-1.5">
+            <p className="text-[13px] font-medium">Qaysi kunlari</p>
+            <div className="grid grid-cols-3 gap-2">
+              {([['odd', 'Toq kunlar', 'Du · Ch · Ju'], ['even', 'Juft kunlar', 'Se · Pa · Sh'], ['everyday', 'Har kuni', 'Ketma-ket']] as const).map(([k, label, sub]) => (
+                <button key={k} type="button" aria-pressed={parity === k} onClick={() => setParity(k)} className={chip(parity === k)}>
+                  {label}
+                  <span className="block text-[11.5px] font-normal opacity-70">{sub}</span>
+                </button>
+              ))}
             </div>
-            <div>
-              <Label htmlFor="generate-duration" className="text-[13px]">Necha oy</Label>
-              <Input
-                id="generate-duration"
-                type="number"
-                min={1}
-                max={36}
-                value={durationMonths}
-                onChange={(e) => setDurationMonths(e.target.value)}
-                className="mt-1.5"
-              />
-            </div>
-          </div>
-
-          <div>
-            <Label htmlFor="generate-parity" className="text-[13px]">Kun turi</Label>
-            <Select value={parity} onValueChange={(v) => setParity(v as 'odd' | 'even' | 'everyday')}>
-              <SelectTrigger id="generate-parity" className="mt-1.5">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="odd">Toq kunlar (Dush, Chor, Juma)</SelectItem>
-                <SelectItem value="even">Juft kunlar (Sesh, Pay, Shanba)</SelectItem>
-                <SelectItem value="everyday">Har kuni (davomli)</SelectItem>
-              </SelectContent>
-            </Select>
-
             {parity === 'everyday' && (
-              <Select value={weekdays} onValueChange={(v) => setWeekdays(v as 'mon-fri' | 'mon-sat')}>
-                <SelectTrigger className="mt-2">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="mon-fri">Dushanbadan Jumagacha</SelectItem>
-                  <SelectItem value="mon-sat">Dushanbadan Shanbagacha</SelectItem>
-                </SelectContent>
-              </Select>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                {([['mon-fri', 'Du – Ju (5 kun)'], ['mon-sat', 'Du – Sh (6 kun)']] as const).map(([k, label]) => (
+                  <button key={k} type="button" aria-pressed={weekdays === k} onClick={() => setWeekdays(k)} className={chip(weekdays === k)}>{label}</button>
+                ))}
+              </div>
             )}
           </div>
 
+          <div className="space-y-1.5">
+            <Label htmlFor="generate-start-date" className="text-[13px]">Boshlanish sanasi</Label>
+            <Input id="generate-start-date" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="generate-duration" className="text-[13px]">Necha oyga</Label>
+            <div className="flex flex-wrap items-center gap-2">
+              {[1, 2, 3, 6, 9, 12].map((n) => (
+                <button key={n} type="button" aria-pressed={months === n} onClick={() => setDurationMonths(String(n))} className={cn(chip(months === n), 'min-w-11 text-center')}>{n}</button>
+              ))}
+              <Input id="generate-duration" type="number" min={1} max={36} value={durationMonths} onChange={(e) => setDurationMonths(e.target.value)} className="w-20" />
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label htmlFor="generate-start-time" className="text-[13px]">Boshlanish</Label>
-              <Input id="generate-start-time" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} className="mt-1.5 px-2.5" />
+            <div className="space-y-1.5">
+              <Label htmlFor="generate-start-time" className="text-[13px]">Boshlanish vaqti</Label>
+              <Input id="generate-start-time" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
             </div>
-            <div>
-              <Label htmlFor="generate-end-time" className="text-[13px]">Tugash</Label>
-              <Input id="generate-end-time" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className="mt-1.5 px-2.5" />
+            <div className="space-y-1.5">
+              <Label htmlFor="generate-end-time" className="text-[13px]">Tugash vaqti</Label>
+              <Input id="generate-end-time" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
             </div>
+          </div>
+
+          <div className="rounded-[14px] bg-[color-mix(in_oklab,var(--foreground)_5%,transparent)] px-4 py-3 text-[13px]" aria-live="polite">
+            {planned.length ? (
+              <>
+                <b>{takenDays ? fresh.length : planned.length} ta dars</b> yaratiladi
+                <span className="text-[var(--muted-foreground)]">
+                  {' '}· {human(planned[0])} – {human(planned[planned.length - 1])}
+                  {takenDays && planned.length > fresh.length ? ` · ${planned.length - fresh.length} kunda dars bor` : ''}
+                </span>
+              </>
+            ) : (
+              <span className="text-[var(--muted-foreground)]">Sana va muddatni tanlang</span>
+            )}
           </div>
         </div>
 
@@ -173,9 +175,9 @@ export default function GenerateLessonsModal({ open, onOpenChange, groupId, onSu
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
             Bekor qilish
           </Button>
-          <Button onClick={() => void handleGenerate()} disabled={saving}>
+          <Button onClick={() => void handleGenerate()} disabled={saving || (!!takenDays && !fresh.length)}>
             {saving ? <Loader2 className="animate-spin" /> : <Clock />}
-            Darslar yaratish
+            Darslarni yaratish
           </Button>
         </DialogFooter>
       </DialogContent>

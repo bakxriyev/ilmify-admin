@@ -27,6 +27,18 @@ export interface EducationCenter {
   features?: Partial<import('./superApi').CenterFeatures> & Record<string, unknown>;
 }
 
+/** A sign-in of a center. password is null for accounts whose password was set before copies were kept. */
+export interface CenterAccount {
+  id: number;
+  full_name: string;
+  phone_number: string;
+  email: string;
+  role: 'director' | 'admin';
+  password: string | null;
+}
+
+export type CenterAccountInput = Partial<Pick<CenterAccount, 'full_name' | 'phone_number' | 'email' | 'role'>> & { password?: string };
+
 export interface TariffInfo {
   id: number;
   name: string;
@@ -106,7 +118,15 @@ export const educationCentersApi = {
   getStats: () => api.get<CenterStats>('/education-centers/stats').then(r => r.data),
   create: (data: CreateCenterRequest) => api.post<EducationCenter>('/education-centers', data).then(r => r.data),
   update: (id: number, data: UpdateCenterRequest) => api.patch<EducationCenter>(`/education-centers/${id}`, data).then(r => r.data),
+  accounts: (id: number) => api.get<CenterAccount[]>(`/education-centers/${id}/accounts`).then(r => r.data),
+  saveAccount: (id: number, accountId: number | null, data: CenterAccountInput) =>
+    (accountId
+      ? api.patch<CenterAccount[]>(`/education-centers/${id}/accounts/${accountId}`, data)
+      : api.post<CenterAccount[]>(`/education-centers/${id}/accounts`, data)
+    ).then(r => r.data),
   remove: (id: number) => api.delete(`/education-centers/${id}`).then(r => r.data),
+  /** Extra days for a late payment: moves the end of the term and opens the center again. */
+  extend: (id: number, days: number) => api.post<EducationCenter>(`/education-centers/${id}/extend`, { days }).then(r => r.data),
   addBranch: (centerId: number, data: { name: string; location?: string; phone?: string }) =>
     api.post<CenterBranch>(`/education-centers/${centerId}/branches`, data).then(r => r.data),
   getBranches: (centerId: number) =>

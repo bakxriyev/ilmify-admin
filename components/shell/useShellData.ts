@@ -48,7 +48,7 @@ export function readAdmin(): ShellAdmin | null {
 }
 
 export const photoUrl = (photo?: string | null) =>
-  !photo ? null : photo.startsWith('data:') || photo.startsWith('http') ? photo : `${API_BASE}/uploads/${photo}`;
+  !photo ? null : photo.startsWith('data:') || photo.startsWith('http') ? photo : `${API_BASE}/uploads/${photo.includes('/') ? photo : `admins/${photo}`}`;
 
 export const centerLogoUrl = (logo?: string | null) =>
   logo ? `${API_BASE}/uploads/centers/${logo}` : null;
@@ -77,6 +77,13 @@ export function tariffStatus(center: ShellCenter | null): TariffStatus | null {
 export function useShellData() {
   const [admin, setAdmin] = useState<ShellAdmin | null>(null);
   const [center, setCenter] = useState<ShellCenter | null>(null);
+
+  // The profile page announces its changes so the header follows without a reload.
+  useEffect(() => {
+    const refresh = () => setAdmin(readAdmin());
+    window.addEventListener('admin-changed', refresh);
+    return () => window.removeEventListener('admin-changed', refresh);
+  }, []);
 
   useEffect(() => {
     const a = readAdmin();

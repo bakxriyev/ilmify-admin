@@ -21,6 +21,7 @@ import { apiError, FEATURE_DEFAULTS, fileUrl, som, superApi, type CenterFeatures
 import { FeatureSwitches, StatusPill, termStatus, CenterLogo } from '@/components/super/kit';
 import { cn } from '@/lib/utils';
 import { ProductDialog } from '@/components/coins/ProductDialog';
+import { AccountsCard } from '@/components/super/AccountsCard';
 
 const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString('ru-RU') : '—');
 
@@ -98,8 +99,8 @@ export default function CenterPage() {
         </TabsList>
         <TabsContent value="general" className="space-y-4">
           <InfoCard center={center} onSaved={reload} />
+          <AccountsCard centerId={center.id} />
           <TariffCard center={center} tariffs={tariffs} onSaved={reload} />
-          <DirectorCard center={center} />
         </TabsContent>
         <TabsContent value="features">
           <FeaturesCard centerId={center.id} />
@@ -278,6 +279,65 @@ function InfoCard({ center, onSaved }: { center: EducationCenter; onSaved: () =>
   );
 }
 
+const EXTRA_DAYS = [3, 5, 7, 10, 15, 30];
+
+/** Late payment: give the center some more days without changing its tariff. */
+function ExtendDays({ center, onSaved }: { center: EducationCenter; onSaved: () => void }) {
+  const [days, setDays] = useState('');
+  const [busy, setBusy] = useState(false);
+  const end = center.tariff_ends_at || center.trial_ends_at;
+  if (!end) return null;
+
+  const n = Number(days);
+  const valid = Number.isInteger(n) && n >= 1 && n <= 365;
+  // Same rule as the server: an expired term is counted from today.
+  const next = new Date(Math.max(new Date(end).getTime(), Date.now()));
+  if (valid) next.setDate(next.getDate() + n);
+  const expired = new Date(end).getTime() < Date.now();
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      await educationCentersApi.extend(center.id, n);
+      toast.success(`${n} kun qo‘shildi`);
+      setDays('');
+      onSaved();
+    } catch (e) {
+      toast.error(apiError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="my-3 space-y-3 rounded-[14px] border border-[var(--border)] p-3">
+      <div>
+        <p className="text-[14px] font-semibold">Qo‘shimcha kun berish</p>
+        <p className="text-[12.5px] text-[var(--muted-foreground)]">
+          To‘lov kechiksa. {expired ? 'Muddat o‘tgan — kunlar bugundan hisoblanadi va markaz ochiladi.' : 'Kunlar muddat oxiriga qo‘shiladi.'}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {EXTRA_DAYS.map((d) => (
+          <button key={d} type="button" aria-pressed={n === d} onClick={() => setDays(String(d))}
+            className={cn('rounded-full border px-3 py-1.5 text-[12.5px] font-medium tabular-nums', n === d ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]' : 'border-[var(--border)] hover:border-[var(--accent)]')}>
+            {d} kun
+          </button>
+        ))}
+        <Input aria-label="Kunlar soni" inputMode="numeric" placeholder="Boshqa son" value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, '').slice(0, 3))} className="h-9 w-28" />
+        <Button size="sm" className="ml-auto" disabled={!valid || busy} onClick={() => void save()}>
+          {busy ? <Loader2 className="animate-spin" /> : <Plus />} Qo‘shish
+        </Button>
+      </div>
+      {days !== '' && (
+        <p className="text-[13px]" aria-live="polite">
+          {valid ? <>Yangi muddat: <b className="tabular-nums">{next.toLocaleDateString('ru-RU')}</b></> : <span className="text-[var(--bad)]">1 dan 365 gacha son kiriting</span>}
+        </p>
+      )}
+    </div>
+  );
+}
+
 const DURATIONS = [1, 3, 6, 12];
 const priceOf = (t: Tariff | undefined, m: number) =>
   !t ? 0 : m === 1 ? Number(t.price_1month) : m === 3 ? Number(t.price_3months) : m === 6 ? Number(t.price_6months) : m === 12 ? Number(t.price_12months) : 0;
@@ -305,6 +365,7 @@ function TariffCard({ center, tariffs, onSaved }: { center: EducationCenter; tar
           </div>
         ))}
       </dl>
+      <ExtendDays center={center} onSaved={onSaved} />
       <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_140px_auto] sm:items-end">
         <Field label="Yangi tarif" id="t-id">
           <Select value={tid} onValueChange={setTid}>
@@ -343,43 +404,6 @@ function TariffCard({ center, tariffs, onSaved }: { center: EducationCenter; tar
           {som(priceOf(t, Number(months)))} · {months} oy.{over ? ` Diqqat: markazda ${students} o‘quvchi, tarif ${t.student_max} tagacha.` : ''}
         </p>
       )}
-    </Card>
-  );
-}
-
-function DirectorCard({ center }: { center: EducationCenter }) {
-  const empty = { director_full_name: '', director_phone: '', director_email: '', director_password: '' };
-  const [f, setF] = useState(empty);
-  const [busy, setBusy] = useState(false);
-  const any = Object.values(f).some((v) => v.trim());
-  return (
-    <Card title="Direktor hisobi" sub="Faqat o‘zgartiradiganini yozing; bo‘sh maydonlar o‘zgarmaydi.">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Ism familiya" id="d-n"><Input id="d-n" value={f.director_full_name} onChange={(e) => setF({ ...f, director_full_name: e.target.value })} autoComplete="off" /></Field>
-        <Field label="Telefon (login)" id="d-p"><Input id="d-p" value={f.director_phone} onChange={(e) => setF({ ...f, director_phone: e.target.value })} autoComplete="off" /></Field>
-        <Field label="Email" id="d-e"><Input id="d-e" value={f.director_email} onChange={(e) => setF({ ...f, director_email: e.target.value })} autoComplete="off" /></Field>
-        <Field label="Yangi parol" id="d-w"><Input id="d-w" value={f.director_password} onChange={(e) => setF({ ...f, director_password: e.target.value })} autoComplete="new-password" placeholder="Kamida 6 belgi" /></Field>
-      </div>
-      <div className="mt-4 flex justify-end">
-        <Button
-          disabled={!any || busy || (!!f.director_password && f.director_password.length < 6)}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              const payload = Object.fromEntries(Object.entries(f).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()]));
-              await educationCentersApi.update(center.id, payload);
-              toast.success('Direktor ma’lumotlari yangilandi');
-              setF(empty);
-            } catch (e) {
-              toast.error(apiError(e));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {busy && <Loader2 className="animate-spin" />} Direktorni yangilash
-        </Button>
-      </div>
     </Card>
   );
 }

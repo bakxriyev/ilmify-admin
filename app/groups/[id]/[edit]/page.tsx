@@ -1,527 +1,244 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import toast from 'react-hot-toast';
+import { ArrowLeft, Check, ChevronsUpDown, DoorOpen, Loader2, Save } from 'lucide-react';
 import Layout from '@/components/Layout';
-import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
-import { Skeleton } from '@/components/ui/skeleton';
-import {
-  AlertCircle, ArrowLeft, Save, DoorOpen, Check, ChevronsUpDown,
-  UserCheck, Users, Wallet, Layers, School, GraduationCap,
-} from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { groupsApi, type Group, type UpdateGroupRequest } from '@/services/groupsApi';
+import { Avatar, EmptyState, PageLoader, PageShell } from '@/components/kit';
+import { BranchField } from '@/components/shell/BranchField';
 import { LessonsManager } from '@/components/groups/LessonsManager';
+import { groupsApi, type Group } from '@/services/groupsApi';
 import { teachersApi, type Teacher } from '@/services/teachersApi';
 import { roomsApi, type Room } from '@/services/roomsApi';
-import toast from 'react-hot-toast';
-import { BranchField } from '@/components/shell/BranchField';
+import { teacherPhoto } from '@/lib/photos';
+import { cn } from '@/lib/utils';
+
+const PRICES = [500000, 580000, 600000, 700000];
+const money = (n: number) => n.toLocaleString('ru-RU').replace(/,/g, ' ');
+
+type Form = { name: string; price: string; teacher: string; support: string; room: string; branch: number | null };
+
+const toForm = (g: any): Form => ({
+  name: g.name || '',
+  price: Number(g.monthly_price) ? String(Math.round(Number(g.monthly_price))) : '',
+  teacher: g.teacher_id ? String(g.teacher_id) : '',
+  support: g.support_teacher_id ? String(g.support_teacher_id) : '',
+  room: g.room_id ? String(g.room_id) : '',
+  branch: g.branch_id ? Number(g.branch_id) : null,
+});
 
 export default function EditGroupPage() {
-  const params = useParams();
   const router = useRouter();
-  const groupId = params.id as string;
+  const groupId = useParams().id as string;
 
   const [group, setGroup] = useState<Group | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  const [formData, setFormData] = useState<UpdateGroupRequest>({
-    name: '',
-    teacher_id: '',
-    support_teacher_id: '',
-    room_id: '',
-  });
-  const [submitting, setSubmitting] = useState(false);
-  const [branchId, setBranchId] = useState<number | null>(null);
-  const [moveStudents, setMoveStudents] = useState(true);
-
-  const [mainTeachers, setMainTeachers] = useState<Teacher[]>([]);
-  const [supportTeachers, setSupportTeachers] = useState<Teacher[]>([]);
+  const [saved, setSaved] = useState<Form | null>(null);
+  const [form, setForm] = useState<Form | null>(null);
+  const [teachers, setTeachers] = useState<Teacher[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
-  const [fetchingMeta, setFetchingMeta] = useState(true);
-  const [mainTeacherOpen, setMainTeacherOpen] = useState(false);
-  const [supportTeacherOpen, setSupportTeacherOpen] = useState(false);
-  const [mainTeacherSearch, setMainTeacherSearch] = useState('');
-  const [supportTeacherSearch, setSupportTeacherSearch] = useState('');
-  const [priceText, setPriceText] = useState('');
-
-  const selectedRoom = rooms.find(r => r.id === formData.room_id);
-  const selectedMainTeacher = mainTeachers.find(t => t.id.toString() === formData.teacher_id);
-  const selectedSupportTeacher = supportTeachers.find(t => t.id.toString() === formData.support_teacher_id);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [moveStudents, setMoveStudents] = useState(true);
+  const set = (p: Partial<Form>) => setForm((f) => (f ? { ...f, ...p } : f));
 
   useEffect(() => {
-    const fetchAll = async () => {
+    (async () => {
       try {
-        setLoading(true);
-        const [groupData, teachersRes, roomsRes] = await Promise.all([
-          groupsApi.getById(groupId),
-          teachersApi.getAll({ limit: 1000 }),
-          roomsApi.getAll(),
-        ]);
-
-        setGroup(groupData);
-        setBranchId((groupData as any).branch_id ? Number((groupData as any).branch_id) : null);
-        setFormData({
-          name: groupData.name,
-          teacher_id: groupData.teacher_id ? String(groupData.teacher_id) : '',
-          support_teacher_id: groupData.support_teacher_id ? String(groupData.support_teacher_id) : '',
-          room_id: groupData.room_id ? String(groupData.room_id) : '',
-        });
-        setPriceText(Number(groupData.monthly_price) ? String(Math.round(Number(groupData.monthly_price))) : '');
-
-        const teachers = teachersRes.data;
-        setMainTeachers(teachers.filter(t => t.teacher_type === 'MAIN_TEACHER'));
-        setSupportTeachers(teachers.filter(t => t.teacher_type === 'SUPPORT'));
-
-        if (Array.isArray(roomsRes)) {
-          setRooms(roomsRes);
-        } else if (roomsRes?.data && Array.isArray(roomsRes.data)) {
-          setRooms(roomsRes.data);
-        }
-
+        const [g, t, r] = await Promise.all([groupsApi.getById(groupId), teachersApi.getAll({ limit: 1000 }), roomsApi.getAll()]);
+        setGroup(g);
+        setSaved(toForm(g));
+        setForm(toForm(g));
+        setTeachers(t.data);
+        setRooms(Array.isArray(r) ? r : (r as any)?.data ?? []);
       } catch (err: any) {
-        toast.error(err.message || "Ma'lumotlarni yuklashda xatolik");
+        toast.error(err.message || 'Maʼlumotlarni yuklashda xatolik');
       } finally {
         setLoading(false);
-        setFetchingMeta(false);
       }
-    };
-    fetchAll();
+    })();
   }, [groupId]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  if (loading) return <Layout><PageShell><PageLoader /></PageShell></Layout>;
+
+  if (!group || !form || !saved) {
+    return (
+      <Layout>
+        <PageShell>
+          <EmptyState icon={DoorOpen} title="Guruh topilmadi" />
+          <div className="text-center"><Button variant="outline" asChild><Link href="/groups"><ArrowLeft /> Guruhlarga qaytish</Link></Button></div>
+        </PageShell>
+      </Layout>
+    );
+  }
+
+  const dirty = JSON.stringify(form) !== JSON.stringify(saved);
+  const moved = !!form.branch && saved.branch !== form.branch;
+  // Teachers and rooms of the chosen branch, always keeping what is already chosen.
+  const inBranch = (x: any, id: string) => String(x.id) === id || !form.branch || x.branch_id == null || Number(x.branch_id) === form.branch;
+  const mains = teachers.filter((t) => (t.teacher_type === 'MAIN_TEACHER' && inBranch(t, form.teacher)) || String(t.id) === form.teacher);
+  const supports = teachers.filter((t) => (t.teacher_type === 'SUPPORT' && inBranch(t, form.support)) || String(t.id) === form.support);
+  const branchRooms = rooms.filter((r) => inBranch(r, form.room));
+
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (!formData.name?.trim()) { toast.error('Guruh nomi majburiy'); return; }
-    if (!formData.teacher_id) { toast.error('Iltimos, asosiy o\'qituvchini tanlang'); return; }
-
+    if (!form.name.trim()) return void toast.error('Guruh nomi majburiy');
+    if (!form.teacher) return void toast.error('Asosiy o‘qituvchini tanlang');
+    setBusy(true);
     try {
-      setSubmitting(true);
-
-      const payload: any = {
-        ...formData,
-        teacher_id: Number(formData.teacher_id),
-      };
-      if (formData.support_teacher_id) {
-        payload.support_teacher_id = Number(formData.support_teacher_id);
-      } else {
-        payload.support_teacher_id = null;
-      }
-      payload.room_id = formData.room_id ? Number(formData.room_id) : null;
-      payload.monthly_price = Number(priceText || 0);
-      const moved = !!branchId && Number((group as any)?.branch_id) !== branchId;
-      if (moved) {
-        payload.branch_id = branchId;
-        payload.move_students = moveStudents;
-      }
-
-      await groupsApi.update(groupId, payload);
-      toast.success(moved ? 'Guruh boshqa filialga oʻtkazildi' : 'Guruh muvaffaqiyatli yangilandi!');
+      await groupsApi.update(groupId, {
+        name: form.name.trim(),
+        teacher_id: Number(form.teacher),
+        support_teacher_id: form.support ? Number(form.support) : null,
+        room_id: form.room ? Number(form.room) : null,
+        monthly_price: Number(form.price || 0),
+        ...(moved ? { branch_id: form.branch, move_students: moveStudents } : {}),
+      } as any);
+      toast.success(moved ? 'Guruh boshqa filialga o‘tkazildi' : 'Guruh saqlandi');
       router.push(moved ? '/groups' : `/groups/${groupId}`);
     } catch (err: any) {
-      toast.error(err.message || 'Guruhni yangilashda xatolik');
-    } finally {
-      setSubmitting(false);
+      toast.error(err.message || 'Guruhni saqlashda xatolik');
+      setBusy(false);
     }
   };
 
-  if (loading || fetchingMeta) {
-    return (
-      <Layout>
-        <div className="w-full min-h-[calc(100vh-80px)] bg-gradient-to-br from-gray-50 to-white">
-          <div className="w-full h-full p-6 md:p-8 lg:p-10">
-            <div className="max-w-[1000px] mx-auto space-y-6">
-              <Skeleton className="h-10 w-48" />
-              <Skeleton className="h-36 w-full rounded-2xl" />
-              <Skeleton className="h-[600px] w-full rounded-2xl" />
-            </div>
-          </div>
-        </div>
-      </Layout>
-    );
-  }
-
-  if (!group) {
-    return (
-      <Layout>
-        <div className="w-full min-h-[calc(100vh-80px)] bg-gradient-to-br from-gray-50 to-white">
-          <div className="w-full h-full p-6 md:p-8 lg:p-10">
-            <div className="max-w-[1000px] mx-auto">
-              <Button variant="ghost" asChild className="hover:bg-blue-50 text-gray-600 hover:text-blue-600 h-9 text-sm -ml-2">
-                <Link href="/groups">
-                  <ArrowLeft className="h-4 w-4 mr-1.5" /> Guruhlarga qaytish
-                </Link>
-              </Button>
-            </div>
-          </div>
-        </div>
-      </Layout>
-    );
-  }
+  const card = 'lg-surface space-y-4 rounded-[22px] p-4 md:p-5';
+  const chip = (on: boolean) =>
+    cn('rounded-full border px-3 py-1.5 text-[12.5px] font-medium tabular-nums transition-colors',
+      on ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]' : 'border-[var(--border)] hover:border-[var(--accent)]');
 
   return (
     <Layout>
-      <div className="w-full min-h-[calc(100vh-80px)] bg-gradient-to-br from-gray-50 to-white">
-        <div className="w-full h-full p-6 md:p-8 lg:p-10">
-          <div className="max-w-[1000px] mx-auto space-y-6">
+      <PageShell className="space-y-4">
+        <header className="kit-rise flex flex-wrap items-center gap-3">
+          <Link href={`/groups/${groupId}`} aria-label="Guruhga qaytish" className="grid size-10 shrink-0 place-items-center rounded-full border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--accent-soft)]">
+            <ArrowLeft className="size-4" />
+          </Link>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-[24px] font-semibold tracking-[-0.022em] md:text-[28px]">{saved.name}</h1>
+            <p className="text-[13px] text-[var(--muted-foreground)]">Guruhni tahrirlash{dirty && <span className="ml-2 font-medium text-[var(--accent-ink)]">· saqlanmagan o‘zgarishlar bor</span>}</p>
+          </div>
+          {dirty && <Button type="button" variant="outline" disabled={busy} onClick={() => setForm(saved)}>Bekor qilish</Button>}
+          <Button type="submit" form="group-form" disabled={busy || !dirty}>
+            {busy ? <Loader2 className="animate-spin" /> : <Save />} Saqlash
+          </Button>
+        </header>
 
-            {/* Back */}
-            <div>
-              <Button variant="ghost" asChild className="hover:bg-blue-50 text-gray-600 hover:text-blue-600 h-9 text-sm -ml-2">
-                <Link href={`/groups/${groupId}`}>
-                  <ArrowLeft className="h-4 w-4 mr-1.5" /> Guruh tafsilotlariga qaytish
-                </Link>
-              </Button>
-            </div>
-
-            {/* Header card */}
-            <Card className="border-0 rounded-2xl shadow-lg overflow-hidden">
-              <div className="relative h-36 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600">
-                <div className="absolute inset-0 flex items-center justify-center opacity-[0.06]">
-                  <School className="h-32 w-32 text-white" />
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,440px)_minmax(0,1fr)]">
+          <form id="group-form" onSubmit={submit} className="min-w-0 space-y-4">
+            <section className={card}>
+              <h2 className="text-[16px] font-semibold">Asosiy maʼlumotlar</h2>
+              <BranchField value={form.branch} onChange={(branch) => set({ branch })} autoDefault={false} />
+              {moved && (
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-[14px] bg-[var(--accent-soft)] px-3 py-2.5 text-[13px]">
+                  <input type="checkbox" checked={moveStudents} onChange={(e) => setMoveStudents(e.target.checked)} className="mt-0.5 size-4 accent-[var(--accent)]" />
+                  <span>Guruhdagi o‘quvchilarni ham shu filialga o‘tkazish<span className="block text-[12px] text-[var(--muted-foreground)]">To‘lovlar guruh bilan birga o‘tadi.</span></span>
+                </label>
+              )}
+              <div className="space-y-1.5">
+                <Label htmlFor="name">Guruh nomi</Label>
+                <Input id="name" value={form.name} onChange={(e) => set({ name: e.target.value })} className="h-11" />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="price">Oylik to‘lov</Label>
+                <div className="relative">
+                  <Input id="price" inputMode="numeric" value={form.price ? money(Number(form.price)) : ''} onChange={(e) => set({ price: e.target.value.replace(/\D/g, '').slice(0, 9) })} placeholder="600 000" className="h-11 pr-14 tabular-nums" />
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[13px] text-[var(--faint)]">so‘m</span>
                 </div>
-                <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
-                <div className="absolute bottom-0 left-0 right-0 p-6">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2.5 bg-white/20 backdrop-blur-sm rounded-xl">
-                      <GraduationCap className="h-6 w-6 text-white" />
-                    </div>
-                    <div>
-                      <h1 className="text-2xl font-bold text-white">Guruhni tahrirlash</h1>
-                      <p className="text-white/70 text-sm mt-0.5">{group.name}</p>
-                    </div>
-                  </div>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {PRICES.map((p) => (
+                    <button key={p} type="button" className={chip(Number(form.price) === p)} onClick={() => set({ price: String(p) })}>{money(p)}</button>
+                  ))}
                 </div>
               </div>
-            </Card>
+            </section>
 
-            {/* Form card */}
-            <Card className="border border-gray-200/80 bg-white/95 backdrop-blur-sm shadow-md rounded-2xl overflow-hidden">
-              <form onSubmit={handleSubmit}>
-                <CardContent className="p-0">
-                  <div className="p-6 md:p-8 space-y-7">
-                    {/* Main info section */}
-                    <div>
-                      <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2 mb-5">
-                        <div className="p-1.5 bg-blue-50 rounded-lg"><Layers className="h-4 w-4 text-blue-600" /></div>
-                        Asosiy ma'lumotlar
-                      </h2>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                        <div className="md:col-span-2 space-y-2">
-                          <BranchField value={branchId} onChange={setBranchId} autoDefault={false} />
-                          {branchId && group && Number((group as any).branch_id) !== branchId && (
-                            <label className="flex cursor-pointer items-start gap-2.5 rounded-[12px] bg-[var(--accent-soft)] px-3 py-2.5 text-[13px] text-[var(--foreground)]">
-                              <input type="checkbox" checked={moveStudents} onChange={(e) => setMoveStudents(e.target.checked)} className="mt-0.5 size-4 accent-[var(--accent)]" />
-                              <span>
-                                Guruhdagi oʻquvchilarni ham shu filialga oʻtkazish
-                                <span className="block text-[12px] text-[var(--muted-foreground)]">Toʻlovlar guruh bilan birga oʻtadi.</span>
-                              </span>
-                            </label>
-                          )}
-                        </div>
-                        <div className="space-y-2">
-                          <Label htmlFor="name" className="text-gray-900 font-medium text-sm flex items-center gap-1">
-                            Guruh nomi <span className="text-red-500">*</span>
-                          </Label>
-                          <Input
-                            id="name"
-                            value={formData.name}
-                            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                            required
-                            className="h-11 text-sm rounded-xl border-gray-300 focus:border-blue-400 focus:ring-blue-400 transition-all"
-                          />
-                        </div>
+            <section className={card}>
+              <h2 className="text-[16px] font-semibold">O‘qituvchilar</h2>
+              <TeacherPicker label="Asosiy o‘qituvchi" list={mains} value={form.teacher} onChange={(teacher) => set({ teacher })} />
+              <TeacherPicker label="Yordamchi o‘qituvchi" list={supports} value={form.support} onChange={(support) => set({ support })} optional />
+            </section>
 
-                        <div className="space-y-2">
-                          <Label htmlFor="monthly_price" className="text-gray-900 font-medium text-sm flex items-center gap-1">
-                            <Wallet className="h-3.5 w-3.5 text-gray-400" /> Oylik to'lov narxi
-                          </Label>
-                          <Input
-                            id="monthly_price"
-                            type="text"
-                            inputMode="numeric"
-                            value={priceText}
-                            onChange={(e) => {
-                              const digits = e.target.value.replace(/\D/g, '');
-                              setPriceText(digits);
-                            }}
-                            placeholder="Masalan, 600000"
-                            className="h-11 text-sm rounded-xl border-gray-300 focus:border-blue-400 focus:ring-blue-400 transition-all"
-                          />
-                          {priceText && (
-                            <p className="text-xs text-gray-500">
-                              {Number(priceText).toLocaleString('uz-UZ')} so'm
-                            </p>
-                          )}
-                        </div>
+            <section className={card}>
+              <h2 className="text-[16px] font-semibold">Xona</h2>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {[{ id: '', name: 'Xonasiz', capacity: 0 }, ...branchRooms].map((r) => {
+                  const id = String(r.id);
+                  const on = form.room === id;
+                  return (
+                    <button key={id || 'none'} type="button" aria-pressed={on} onClick={() => set({ room: id })}
+                      className={cn('rounded-[14px] border px-3 py-2.5 text-left transition-colors', on ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-[var(--border)] hover:border-[var(--accent)]')}>
+                      <span className="flex items-center gap-1.5 text-[13.5px] font-semibold">
+                        <DoorOpen className="size-3.5 shrink-0 text-[var(--faint)]" />
+                        <span className="truncate">{r.name}</span>
+                      </span>
+                      <span className="block text-[11.5px] text-[var(--faint)]">{id ? `${r.capacity} o‘rin` : 'tanlanmagan'}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          </form>
 
-                      </div>
-                    </div>
-
-                    {/* Teachers section */}
-                    <div className="border-t border-gray-100 pt-7">
-                      <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2 mb-5">
-                        <div className="p-1.5 bg-emerald-50 rounded-lg"><Users className="h-4 w-4 text-emerald-600" /></div>
-                        O'qituvchilar
-                      </h2>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                        <div className="space-y-2">
-                          <Label className="text-gray-900 font-medium text-sm flex items-center gap-1">
-                            <UserCheck className="h-3.5 w-3.5 text-blue-500" /> Asosiy o'qituvchi <span className="text-red-500">*</span>
-                          </Label>
-                          <Popover open={mainTeacherOpen} onOpenChange={setMainTeacherOpen}>
-                            <PopoverTrigger asChild>
-                              <Button
-                                variant="outline"
-                                role="combobox"
-                                aria-expanded={mainTeacherOpen}
-                                className="w-full justify-between h-11 text-sm rounded-xl border-gray-300 bg-white hover:bg-gray-50 transition-all"
-                              >
-                                <span className={selectedMainTeacher ? 'text-gray-900' : 'text-gray-400'}>
-                                  {selectedMainTeacher
-                                    ? `${selectedMainTeacher.first_name} ${selectedMainTeacher.last_name}`
-                                    : "Asosiy o'qituvchini tanlang"}
-                                </span>
-                                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                              </Button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-[--radix-popover-trigger-width] p-0 bg-white border border-gray-200 rounded-xl shadow-lg z-50">
-                              <Command className="rounded-xl">
-                                <CommandInput
-                                  placeholder="O'qituvchi qidirish..."
-                                  value={mainTeacherSearch}
-                                  onValueChange={setMainTeacherSearch}
-                                  className="h-11"
-                                />
-                                <CommandList>
-                                  <CommandEmpty className="py-6 text-center text-sm text-gray-500">
-                                    <div className="flex flex-col items-center gap-2">
-                                      <UserCheck className="h-8 w-8 text-gray-300" />
-                                      O'qituvchi topilmadi
-                                    </div>
-                                  </CommandEmpty>
-                                  <CommandGroup className="max-h-56 overflow-y-auto p-1">
-                                    {mainTeachers
-                                      .filter(t =>
-                                        t.first_name.toLowerCase().includes(mainTeacherSearch.toLowerCase()) ||
-                                        t.last_name.toLowerCase().includes(mainTeacherSearch.toLowerCase()) ||
-                                        (t.gmail || '').toLowerCase().includes(mainTeacherSearch.toLowerCase())
-                                      )
-                                      .map((teacher) => (
-                                        <CommandItem
-                                          key={teacher.id}
-                                          value={`${teacher.first_name} ${teacher.last_name} ${teacher.gmail || ''}`}
-                                          onSelect={() => {
-                                            setFormData({ ...formData, teacher_id: teacher.id.toString() });
-                                            setMainTeacherOpen(false);
-                                            setMainTeacherSearch('');
-                                          }}
-                                          className="rounded-lg cursor-pointer hover:bg-blue-50 aria-selected:bg-blue-50 transition-colors"
-                                        >
-                                          <Check
-                                            className={cn(
-                                              "mr-2 h-4 w-4",
-                                              formData.teacher_id === teacher.id.toString() ? "opacity-100 text-blue-600" : "opacity-0"
-                                            )}
-                                          />
-                                          <div className="flex flex-col">
-                                            <span className="text-sm font-medium text-gray-900">
-                                              {teacher.first_name} {teacher.last_name}
-                                            </span>
-                                            <span className="text-xs text-gray-400">{teacher.gmail}</span>
-                                          </div>
-                                        </CommandItem>
-                                      ))}
-                                  </CommandGroup>
-                                </CommandList>
-                              </Command>
-                            </PopoverContent>
-                          </Popover>
-                        </div>
-
-                        <div className="space-y-2">
-                          <Label className="text-gray-900 font-medium text-sm flex items-center gap-1">
-                            <Users className="h-3.5 w-3.5 text-indigo-500" /> Yordamchi o'qituvchi
-                          </Label>
-                          <Popover open={supportTeacherOpen} onOpenChange={setSupportTeacherOpen}>
-                            <PopoverTrigger asChild>
-                              <Button
-                                variant="outline"
-                                role="combobox"
-                                aria-expanded={supportTeacherOpen}
-                                className="w-full justify-between h-11 text-sm rounded-xl border-gray-300 bg-white hover:bg-gray-50 transition-all"
-                              >
-                                <span className={selectedSupportTeacher ? 'text-gray-900' : 'text-gray-400'}>
-                                  {selectedSupportTeacher
-                                    ? `${selectedSupportTeacher.first_name} ${selectedSupportTeacher.last_name}`
-                                    : "Yordamchi o'qituvchini tanlang (ixtiyoriy)"}
-                                </span>
-                                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                              </Button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-[--radix-popover-trigger-width] p-0 bg-white border border-gray-200 rounded-xl shadow-lg z-50">
-                              <Command className="rounded-xl">
-                                <CommandInput
-                                  placeholder="O'qituvchi qidirish..."
-                                  value={supportTeacherSearch}
-                                  onValueChange={setSupportTeacherSearch}
-                                  className="h-11"
-                                />
-                                <CommandList>
-                                  <CommandEmpty className="py-6 text-center text-sm text-gray-500">
-                                    <div className="flex flex-col items-center gap-2">
-                                      <Users className="h-8 w-8 text-gray-300" />
-                                      O'qituvchi topilmadi
-                                    </div>
-                                  </CommandEmpty>
-                                  <CommandGroup className="max-h-56 overflow-y-auto p-1">
-                                    <CommandItem
-                                      onSelect={() => {
-                                        setFormData({ ...formData, support_teacher_id: '' });
-                                        setSupportTeacherOpen(false);
-                                        setSupportTeacherSearch('');
-                                      }}
-                                      className="rounded-lg cursor-pointer hover:bg-gray-50 aria-selected:bg-gray-50 transition-colors"
-                                    >
-                                      <Check className={cn("mr-2 h-4 w-4", !formData.support_teacher_id ? "opacity-100 text-gray-600" : "opacity-0")} />
-                                      <span className="text-sm text-gray-500">Yo'q (tanlanmagan)</span>
-                                    </CommandItem>
-                                    {supportTeachers
-                                      .filter(t =>
-                                        t.first_name.toLowerCase().includes(supportTeacherSearch.toLowerCase()) ||
-                                        t.last_name.toLowerCase().includes(supportTeacherSearch.toLowerCase()) ||
-                                        (t.gmail || '').toLowerCase().includes(supportTeacherSearch.toLowerCase())
-                                      )
-                                      .map((teacher) => (
-                                        <CommandItem
-                                          key={teacher.id}
-                                          value={`${teacher.first_name} ${teacher.last_name} ${teacher.gmail || ''}`}
-                                          onSelect={() => {
-                                            setFormData({ ...formData, support_teacher_id: teacher.id.toString() });
-                                            setSupportTeacherOpen(false);
-                                            setSupportTeacherSearch('');
-                                          }}
-                                          className="rounded-lg cursor-pointer hover:bg-indigo-50 aria-selected:bg-indigo-50 transition-colors"
-                                        >
-                                          <Check
-                                            className={cn(
-                                              "mr-2 h-4 w-4",
-                                              formData.support_teacher_id === teacher.id.toString() ? "opacity-100 text-indigo-600" : "opacity-0"
-                                            )}
-                                          />
-                                          <div className="flex flex-col">
-                                            <span className="text-sm font-medium text-gray-900">
-                                              {teacher.first_name} {teacher.last_name}
-                                            </span>
-                                            <span className="text-xs text-gray-400">{teacher.gmail}</span>
-                                          </div>
-                                        </CommandItem>
-                                      ))}
-                                  </CommandGroup>
-                                </CommandList>
-                              </Command>
-                            </PopoverContent>
-                          </Popover>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Room section */}
-                    <div className="border-t border-gray-100 pt-7">
-                      <h2 className="text-base font-semibold text-gray-900 flex items-center gap-2 mb-5">
-                        <div className="p-1.5 bg-teal-50 rounded-lg"><DoorOpen className="h-4 w-4 text-teal-600" /></div>
-                        Xona
-                      </h2>
-                      <div className="space-y-2">
-                        <Select
-                          value={formData.room_id || 'none'}
-                          onValueChange={(value) => setFormData({ ...formData, room_id: value === 'none' ? '' : value })}
-                        >
-                          <SelectTrigger className="h-11 text-sm rounded-xl border-gray-300 focus:border-teal-400 focus:ring-teal-400 transition-all">
-                            <SelectValue placeholder="Xonani tanlang (ixtiyoriy)" />
-                          </SelectTrigger>
-                          <SelectContent className="rounded-xl border-gray-200 bg-white shadow-lg">
-                            <SelectItem value="none" className="text-gray-400">Xonasiz</SelectItem>
-                            {rooms.length === 0 ? (
-                              <SelectItem value="no-room" disabled className="text-gray-400">
-                                Xonalar mavjud emas
-                              </SelectItem>
-                            ) : (
-                              rooms.map((room) => (
-                                <SelectItem key={room.id} value={room.id.toString()}>
-                                  {room.name} ({room.capacity} o'rin)
-                                </SelectItem>
-                              ))
-                            )}
-                          </SelectContent>
-                        </Select>
-                        {selectedRoom && (
-                          <div className="flex items-center gap-3 p-4 bg-teal-50/80 rounded-xl border border-teal-200/80 shadow-sm">
-                            <div className="p-2 bg-white rounded-lg shadow-sm">
-                              <DoorOpen className="h-5 w-5 text-teal-600" />
-                            </div>
-                            <div className="flex-1">
-                              <p className="text-sm font-semibold text-gray-900">{selectedRoom.name}</p>
-                              <div className="flex items-center gap-3 text-xs text-gray-500 mt-0.5">
-                                <span>Sig'imi: <strong className="text-gray-900">{selectedRoom.capacity}</strong></span>
-                                <span className="w-1 h-1 rounded-full bg-gray-300" />
-                                <span>Band: <strong className="text-amber-600">{selectedRoom.occupied_seats}</strong></span>
-                                <span className="w-1 h-1 rounded-full bg-gray-300" />
-                                <span>Bo'sh: <strong className="text-emerald-600">{selectedRoom.capacity - selectedRoom.occupied_seats}</strong></span>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                  </div>
-
-                  {/* Footer */}
-                  <div className="flex items-center justify-between gap-3 border-t border-gray-200 bg-gradient-to-r from-gray-50 to-white px-6 md:px-8 py-5">
-                    <p className="text-xs text-gray-400 hidden sm:block">
-                      <AlertCircle className="h-3 w-3 inline mr-1" />
-                      Barcha ma'lumotlarni to'g'ri kiritganingizga ishonch hosil qiling
-                    </p>
-                    <div className="flex items-center gap-3 ml-auto">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => router.push(`/groups/${groupId}`)}
-                        disabled={submitting}
-                        className="h-11 px-5 text-sm rounded-xl border-gray-300 hover:bg-gray-100"
-                      >
-                        Bekor qilish
-                      </Button>
-                      <Button
-                        type="submit"
-                        disabled={submitting || !formData.name || !formData.teacher_id}
-                        className="h-11 px-6 text-sm rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-md hover:shadow-lg transition-all disabled:opacity-50"
-                      >
-                        {submitting ? (
-                          <><span className="animate-spin mr-2">⏳</span> Yangilanmoqda...</>
-                        ) : (
-                          <><Save className="h-4 w-4 mr-2" /> Guruhni yangilash</>
-                        )}
-                      </Button>
-                    </div>
-                  </div>
-                </CardContent>
-              </form>
-            </Card>
-
+          <div className="min-w-0 space-y-2">
             <LessonsManager groupId={Number(groupId)} parity={(group as any).parity} weekdays={(group as any).weekdays} />
-
+            <p className="px-2 text-[12px] text-[var(--faint)]">Dars qo‘shish va o‘chirish darhol saqlanadi.</p>
           </div>
         </div>
-      </div>
+      </PageShell>
     </Layout>
+  );
+}
+
+function TeacherPicker({ label, list, value, onChange, optional }: {
+  label: string; list: Teacher[]; value: string; onChange: (id: string) => void; optional?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const chosen = list.find((t) => String(t.id) === value);
+  const pick = (id: string) => {
+    onChange(id);
+    setOpen(false);
+  };
+  const face = (t: Teacher, size: number) => <Avatar src={teacherPhoto(t.photo)} first={t.first_name} last={t.last_name} seed={`t${t.id}`} size={size} />;
+
+  return (
+    <div className="space-y-1.5">
+      <Label>{label}{optional && <span className="ml-1 font-normal text-[var(--faint)]">(ixtiyoriy)</span>}</Label>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button type="button" role="combobox" aria-expanded={open} aria-label={label} className="flex h-14 w-full items-center gap-3 rounded-[14px] border border-[var(--border)] px-3 text-left transition-colors hover:border-[var(--accent)]">
+            {chosen ? face(chosen, 36) : <span className="size-9 shrink-0 rounded-full border border-dashed border-[var(--border)]" />}
+            <span className={cn('min-w-0 flex-1 truncate text-[14px]', chosen ? 'font-semibold' : 'text-[var(--faint)]')}>
+              {chosen ? `${chosen.first_name} ${chosen.last_name}` : 'Tanlang'}
+            </span>
+            <ChevronsUpDown className="size-4 shrink-0 text-[var(--faint)]" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-0">
+          <Command>
+            <CommandInput placeholder="Qidirish…" />
+            <CommandList>
+              <CommandEmpty>O‘qituvchi topilmadi</CommandEmpty>
+              <CommandGroup>
+                {optional && <CommandItem value="tanlanmagan yo‘q" onSelect={() => pick('')}>Tanlanmagan</CommandItem>}
+                {list.map((t) => (
+                  <CommandItem key={t.id} value={`${t.first_name} ${t.last_name} ${t.id}`} onSelect={() => pick(String(t.id))} className="gap-2.5">
+                    {face(t, 28)}
+                    <span className="min-w-0 flex-1 truncate">{t.first_name} {t.last_name}</span>
+                    {String(t.id) === value && <Check className="size-4 text-[var(--accent)]" />}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+    </div>
   );
 }
