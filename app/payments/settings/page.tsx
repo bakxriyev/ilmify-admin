@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { academySettingsApi, type AcademySettings } from '@/services/academySettingsApi';
 import { receiptApi, type ReceiptView } from '@/services/receiptApi';
+import { educationCentersApi } from '@/services/educationCentersApi';
 import { printReceipt } from '@/lib/printReceipt';
 import { ReceiptPaper as Paper } from '@/components/payments/ReceiptPaper';
 import {
@@ -38,8 +39,8 @@ import toast from 'react-hot-toast';
 
 type SettingsForm = Partial<AcademySettings>;
 
-/** Shrinks the picked picture: small enough to store, and a PNG the bot's PDF can carry. */
-async function toLogo(file: File) {
+/** Shrinks a picture: small enough to store, and a PNG the bot's PDF can carry. */
+async function toLogo(file: Blob) {
   const url = URL.createObjectURL(file);
   try {
     const img = new window.Image();
@@ -92,12 +93,33 @@ export default function AcademySettingsPage() {
     };
   }, [form, loading]);
 
+  const saveLogo = async (logo: string) => {
+    const data = await academySettingsApi.update({ logo });
+    setSettings(data);
+    setForm((f) => ({ ...f, logo: data.logo }));
+  };
+
+  // No receipt logo yet: take the center's own. It is often a .webp, which the bot's PDF cannot
+  // draw, so a PNG copy is kept with the receipt settings.
+  const adoptCenterLogo = async (centerId: number) => {
+    try {
+      const center = await educationCentersApi.getById(centerId);
+      if (!center.logo) return;
+      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'https://api.ilmify-edu.uz'}/uploads/centers/${center.logo}`);
+      if (!res.ok) return;
+      await saveLogo(await toLogo(await res.blob()));
+    } catch {
+      /* the receipt then shows the first letter; a logo can still be picked by hand */
+    }
+  };
+
   const load = async () => {
     try {
       setLoading(true);
       const data = await academySettingsApi.get();
       setSettings(data);
       setForm({ ...data });
+      if (!data.logo) void adoptCenterLogo(Number(data.center_id));
     } catch {
       /* noop */
     } finally {
@@ -135,10 +157,27 @@ export default function AcademySettingsPage() {
 
   const handleLogoUpload = async (file?: File) => {
     if (!file) return;
+    let logo: string;
     try {
-      set('logo', await toLogo(file));
+      logo = await toLogo(file);
     } catch {
-      toast.error('Rasmni o‘qib bo‘lmadi');
+      return void toast.error('Rasmni o‘qib bo‘lmadi');
+    }
+    // Saved at once: nobody expects to press another button after choosing a picture.
+    try {
+      await saveLogo(logo);
+      toast.success('Logotip saqlandi');
+    } catch {
+      toast.error('Logotip saqlanmadi');
+    }
+  };
+
+  const removeLogo = async () => {
+    try {
+      await saveLogo('');
+      toast.success('Logotip o‘chirildi');
+    } catch {
+      toast.error('O‘chirib bo‘lmadi');
     }
   };
 
@@ -382,10 +421,10 @@ export default function AcademySettingsPage() {
                         <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 border border-amber-200 bg-amber-50 hover:bg-amber-100 rounded-lg px-3 py-1.5 transition-colors">
                           <UploadCloud className="h-3.5 w-3.5" /> Almashtirish
                         </span>
-                        <input type="file" accept="image/*" className="hidden" onChange={(e) => handleLogoUpload(e.target.files?.[0])} />
+                        <input type="file" accept="image/*" className="hidden" onChange={(e) => { void handleLogoUpload(e.target.files?.[0]); e.target.value = ''; }} />
                       </label>
                       <button
-                        onClick={() => set('logo', '')}
+                        onClick={() => void removeLogo()}
                         className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-600 hover:text-red-700"
                       >
                         <XIcon className="h-3.5 w-3.5" /> Logotipni o'chirish
@@ -397,7 +436,7 @@ export default function AcademySettingsPage() {
                     <UploadCloud className="h-6 w-6 text-gray-400" />
                     <span className="text-xs text-gray-500 font-medium">Logotipni yuklash uchun bosing</span>
                     <span className="text-[10px] text-gray-400">PNG, JPG yoki SVG — 2MB gacha</span>
-                    <input type="file" accept="image/*" className="hidden" onChange={(e) => handleLogoUpload(e.target.files?.[0])} />
+                    <input type="file" accept="image/*" className="hidden" onChange={(e) => { void handleLogoUpload(e.target.files?.[0]); e.target.value = ''; }} />
                   </label>
                 )}
               </div>
