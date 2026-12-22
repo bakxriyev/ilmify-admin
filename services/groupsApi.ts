@@ -7,6 +7,7 @@ export interface Group {
   support_teacher_id: string;
   level_id: string;
   monthly_price?: number;
+  group_type?: 'group' | 'single' | 'double' | 'triple';
   kp?: number;
   created_at: string;
   updated_at: string;

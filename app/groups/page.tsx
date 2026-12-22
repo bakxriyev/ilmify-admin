@@ -46,6 +46,7 @@ import { cn } from '@/lib/utils';
 import { groupsApi, type Group, type GetAllGroupsParams } from '@/services/groupsApi';
 import { teachersApi, type Teacher } from '@/services/teachersApi';
 import toast from 'react-hot-toast';
+import { GroupTypeChip, groupType } from '@/components/groups/GroupType';
 import { GroupCreateSheet } from '@/components/groups/GroupCreateSheet';
 import { GroupCalendarSheet } from '@/components/groups/GroupCalendarSheet';
 import { DayOffDialog } from '@/components/groups/DayOffDialog';
@@ -578,9 +579,9 @@ export default function GroupsListPage() {
                               </span>
                               <div className="min-w-0">
                                 <div className="truncate text-[14px] font-semibold tracking-[-0.005em]">{group.name}</div>
-                                {(group.level || tagBranch((group as any).branch_id)) && (
+                                {(group.level || groupType(group.group_type).seats || tagBranch((group as any).branch_id)) && (
                                   <div className="truncate text-[12px] text-[var(--faint)]">
-                                    {[group.level?.name, tagBranch((group as any).branch_id)].filter(Boolean).join(' · ')}
+                                    {[groupType(group.group_type).seats ? groupType(group.group_type).label : null, group.level?.name, tagBranch((group as any).branch_id)].filter(Boolean).join(' · ')}
                                   </div>
                                 )}
                               </div>
@@ -667,6 +668,7 @@ export default function GroupsListPage() {
                             {[lessonDay, lessonTime].filter(Boolean).join(' · ')}
                           </Chip>
                         )}
+                        <GroupTypeChip type={group.group_type} students={group.student_count || 0} />
                         {parity && parityChip(parity)}
                         {group.room && <Chip tone="neutral" icon={DoorOpen}>{group.room.name}</Chip>}
                         {(group.trial_count || 0) > 0 && <Chip tone="warn">+{group.trial_count} proba</Chip>}

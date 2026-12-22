@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { AlertTriangle, BookOpen, CalendarDays, Check, ChevronLeft, ChevronRight, Clock, GraduationCap, Languages, Loader2, Users, Wallet } from 'lucide-react';
 import { useCenterGroups } from './shared';
+import { GroupTypePicker, groupType, type GroupType } from './GroupType';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -65,6 +66,7 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
   const [rooms, setRooms] = useState<Room[]>([]);
   const [busy, setBusy] = useState(false);
   const blank = {
+    type: 'group' as GroupType,
     subject: 'english' as 'english' | 'other',
     level_id: '',
     name: '',
@@ -104,6 +106,8 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
   }, [open]);
 
   const level = levels.find((l) => l.id === f.level_id);
+  // Single, double and triple are told apart by price; a level is optional for them.
+  const small = groupType(f.type).seats !== null;
   const days = lessonDays(f.parity, f.weekdays);
   const dates = useMemo(() => planDates(f.start_date, f.months, days), [f.start_date, f.months, days.join()]);
   const startsOff = !!f.start_date && !days.includes(utc(f.start_date).getUTCDay());
@@ -129,7 +133,7 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
   const timeOk = !!f.start_time && (!f.end_time || f.end_time > f.start_time);
 
   const problems = [
-    f.subject === 'english' && !f.level_id && 'Levelni tanlang',
+    f.subject === 'english' && !small && !f.level_id && 'Levelni tanlang',
     !f.name.trim() && 'Guruh nomini yozing',
     !f.teacher_id && 'O‘qituvchini tanlang',
     !f.start_date && 'Boshlanish sanasini tanlang',
@@ -139,9 +143,10 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
   const pickLevel = (l: GLevel) => set({ level_id: l.id });
 
   // Name follows the center's own pattern ("Intermediate 14:00 toq") until typed over.
-  const autoName = level ? `${level.name} ${f.start_time} ${PARITY_WORD[f.parity]}` : '';
+  const prefix = [small ? groupType(f.type).label : '', level?.name].filter(Boolean).join(' ');
+  const autoName = prefix ? `${prefix} ${f.start_time} ${PARITY_WORD[f.parity]}` : '';
   useEffect(() => {
-    if (!f.nameTouched && autoName) setF((x) => (x.nameTouched || x.name === autoName ? x : { ...x, name: autoName }));
+    if (!f.nameTouched) setF((x) => (x.nameTouched || x.name === autoName ? x : { ...x, name: autoName }));
   }, [autoName, f.nameTouched]);
 
   const pickStart = (t: string) => setF((x) => ({ ...x, start_time: t, ...(x.endTouched ? {} : { end_time: addMin(t, 90) }) }));
@@ -166,8 +171,9 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
     try {
       await api.post('/groups', {
         name: f.name.trim(),
+        group_type: f.type,
         subject: f.subject,
-        ...(f.subject === 'english' ? { level_id: Number(f.level_id) } : {}),
+        ...(f.subject === 'english' && f.level_id ? { level_id: Number(f.level_id) } : {}),
         teacher_id: Number(f.teacher_id),
         ...(f.support_teacher_id ? { support_teacher_id: Number(f.support_teacher_id) } : {}),
         ...(f.room_id ? { room_id: Number(f.room_id) } : {}),
@@ -200,6 +206,10 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
         </SheetHeader>
 
         <div className="flex-1 space-y-3 overflow-y-auto bg-[color-mix(in_oklab,var(--muted)_45%,transparent)] px-4 py-4 sm:px-5">
+          <Block icon={Users} title="Guruh turi" hint="Single, double va triple oʻrni cheklangan guruhlar">
+            <GroupTypePicker value={f.type} onChange={(type) => set({ type })} />
+          </Block>
+
           {/* subject */}
           <Block icon={GraduationCap} title="Fan va daraja" hint="Daraja guruh nomi va hisobotlarda koʻrinadi">
             <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Fan">
@@ -224,7 +234,7 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
             </div>
             {f.subject === 'english' && (
               <div className="space-y-2 pt-1">
-                <p className="text-[12.5px] text-[var(--muted-foreground)]">Level</p>
+                <p className="text-[12.5px] text-[var(--muted-foreground)]">Level{small && ' (ixtiyoriy)'}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {levels.length === 0 && <span className="text-[13px] text-[var(--muted-foreground)]">Yuklanmoqda…</span>}
                   {levels.map((l) => {
@@ -234,7 +244,7 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
                         key={l.id}
                         type="button"
                         aria-pressed={on}
-                        onClick={() => pickLevel(l)}
+                        onClick={() => (small && on ? set({ level_id: '' }) : pickLevel(l))}
                         className={cn(
                           'flex h-9 items-center gap-1.5 rounded-full border px-3 text-[13px] transition-[background-color,border-color,color] duration-150 active:scale-[0.97]',
                           on ? 'border-[var(--accent)] bg-[var(--accent)] text-white' : 'border-[var(--border)] hover:border-[color-mix(in_oklab,var(--accent)_45%,var(--border))]',
@@ -282,7 +292,7 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
           </div>
           </Block>
 
-          <Block icon={Wallet} title="Oylik toʻlov" hint="Har oy uchun hisoblanadigan summa">
+          <Block icon={Wallet} title="Oylik toʻlov" hint={small ? `${groupType(f.type).label}: har bir oʻquvchidan oyiga` : 'Har oy uchun hisoblanadigan summa'}>
             <div className="space-y-2.5">
               <div className="flex h-11 items-center rounded-[12px] border border-[var(--border)] px-3.5 focus-within:border-[var(--accent)] focus-within:shadow-[0_0_0_3px_var(--accent-soft)]">
                 <input

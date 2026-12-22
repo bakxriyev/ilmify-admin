@@ -28,6 +28,7 @@ import {
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { useBranch } from '@/lib/branch';
+import { GroupTypeChip } from '@/components/groups/GroupType';
 import { groupsApi, type Group } from '@/services/groupsApi';
 import { groupStudentsApi, type GroupStudent } from '@/services/groupStudentApi';
 import { attendanceApi, type AttendanceCell, type MonthlyStats } from '@/services/attendanceApi';
@@ -1025,6 +1026,7 @@ export default function GroupDetailPage() {
           )}
           actions={(
             <>
+              <GroupTypeChip type={group.group_type} students={activeTotal} />
               {closed && <Chip tone="neutral" dot>Yopilgan</Chip>}
               {!closed && (
                 <Button size="sm" onClick={() => setShowAddModal(true)}>

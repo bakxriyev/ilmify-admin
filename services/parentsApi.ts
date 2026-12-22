@@ -5,6 +5,7 @@ export interface Parent {
   first_name: string;
   last_name: string;
   phone_number: string;
+  phone_number2?: string | null;
   photo: string | null;
   password?: string;
   created_at: string;
@@ -62,9 +63,18 @@ export const parentsApi = {
     return [];
   },
 
-  create: async (data: { first_name: string; last_name: string; phone_number: string; password: string }): Promise<Parent> => {
+  create: async (data: { first_name: string; last_name: string; phone_number: string; phone_number2?: string; password: string }): Promise<Parent> => {
     const response = await api.post('/parents', data);
     return response.data;
+  },
+
+  update: async (id: number, data: { first_name: string; last_name: string; phone_number: string; phone_number2: string }): Promise<Parent> => {
+    const response = await api.patch(`/parents/${id}`, data);
+    return response.data;
+  },
+
+  setPassword: async (id: number, password: string): Promise<void> => {
+    await api.put(`/parents/${id}/password`, { password });
   },
 
   linkStudent: async (parentId: number, studentId: number): Promise<any> => {

@@ -56,6 +56,7 @@ import { debounce } from 'lodash';
 import { parentsApi, type Parent, type ParentStudent } from '../../services/parentsApi';
 import { studentsApi, type Student } from '../../services/studentApi';
 import toast from 'react-hot-toast';
+import { ParentDialog } from '@/components/people/ParentDialog';
 
 /** The children endpoint returns students directly; older shapes wrap them in `student`. */
 type Kid = { id: string; first_name: string; last_name: string; phone_number?: string; age?: number; group?: { name: string } | null };
@@ -97,14 +98,7 @@ export default function ParentsPage() {
 
   // Add parent modal
   const [showAddModal, setShowAddModal] = useState(false);
-  const [isAdding, setIsAdding] = useState(false);
-  const [addForm, setAddForm] = useState({
-    first_name: '',
-    last_name: '',
-    phone_number: '',
-    password: '',
-  });
-  const [addError, setAddError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Parent | null>(null);
 
   // Children stats
   const [childrenData, setChildrenData] = useState<Record<string, ParentStudent[]>>({});
@@ -177,30 +171,6 @@ export default function ParentsPage() {
 
   const getChildrenCount = (parentId: string): number => {
     return childrenData[parentId]?.length || 0;
-  };
-
-  // Add parent
-  const handleAddParent = async () => {
-    try {
-      setIsAdding(true);
-      setAddError(null);
-
-      if (!addForm.first_name.trim()) throw new Error('Ism kiritilishi shart');
-      if (!addForm.last_name.trim()) throw new Error('Familiya kiritilishi shart');
-      if (!addForm.phone_number.trim()) throw new Error('Telefon raqam kiritilishi shart');
-      if (!addForm.password || addForm.password.length < 6) throw new Error('Parol kamida 6 belgidan iborat boʻlishi kerak');
-
-      await parentsApi.create(addForm);
-      toast.success('Parent muvaffaqiyatli qoʻshildi');
-      setShowAddModal(false);
-      setAddForm({ first_name: '', last_name: '', phone_number: '', password: '' });
-      fetchParents();
-    } catch (err: any) {
-      const msg = err.response?.data?.message || err.message || 'Parent qoʻshishda xatolik';
-      setAddError(msg);
-    } finally {
-      setIsAdding(false);
-    }
   };
 
   // View children
@@ -327,6 +297,9 @@ export default function ParentsPage() {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-[190px]">
+        <DropdownMenuItem onClick={() => setEditing(parent)}>
+          <Edit className="mr-2 h-4 w-4" /> Tahrirlash va parol
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={() => handleViewChildren(parent)}>
           <Eye className="mr-2 h-4 w-4" /> Farzandlarini koʻrish
         </DropdownMenuItem>
@@ -429,6 +402,7 @@ export default function ParentsPage() {
                           </td>
                           <td>
                             <Meta icon={Phone}>{formatPhone(parent.phone_number)}</Meta>
+                            {parent.phone_number2 && <Meta icon={Phone}>{formatPhone(parent.phone_number2)}</Meta>}
                           </td>
                           <td>
                             <span className="font-mono text-[12.5px] text-[var(--muted-foreground)]">{parent.password || '—'}</span>
@@ -437,6 +411,9 @@ export default function ParentsPage() {
                           <td className="whitespace-nowrap text-[var(--muted-foreground)]">{formatDateShort(parent.created_at)}</td>
                           <td onClick={(e) => e.stopPropagation()}>
                             <div className="flex items-center justify-end gap-0.5">
+                              <IconButton label="Tahrirlash" onClick={() => setEditing(parent)}>
+                                <Edit />
+                              </IconButton>
                               <IconButton label="Student bogʻlash" tone="accent" onClick={() => handleOpenLinkModal(parent)}>
                                 <Link2 />
                               </IconButton>
@@ -460,7 +437,7 @@ export default function ParentsPage() {
                             last={parent.last_name}
                             seed={`p${parent.id}`}
                             size={40}
-                            sub={formatPhone(parent.phone_number)}
+                            sub={[parent.phone_number, parent.phone_number2].filter(Boolean).map((n) => formatPhone(n as string)).join(' · ')}
                           />
                         </div>
                         <div onClick={(e) => e.stopPropagation()}>{parentMenu(parent)}</div>
@@ -489,116 +466,15 @@ export default function ParentsPage() {
           </Panel>
         </PageShell>
 
-        {/* Add Parent Modal */}
-        <Dialog open={showAddModal} onOpenChange={setShowAddModal}>
-          <DialogContent className="max-w-md p-0 overflow-hidden">
-            <div className="px-6 pt-6 pb-1">
-              <DialogHeader>
-                <DialogTitle className="flex items-center gap-2">
-                  <UserPlus className="h-6 w-6" />
-                  Yangi Parent Qoʻshish
-                </DialogTitle>
-                <DialogDescription>
-                  Parent maʼlumotlarini toʻldiring
-                </DialogDescription>
-              </DialogHeader>
-            </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleAddParent();
-              }}
-              className="p-6 space-y-4"
-            >
-              {addError && (
-                <div className="flex items-center gap-2 p-3 bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-400 rounded-lg border border-red-200 dark:border-red-800">
-                  <AlertCircle className="h-5 w-5 flex-shrink-0" />
-                  <p className="text-sm">{addError}</p>
-                </div>
-              )}
-              <div className="space-y-2">
-                <Label htmlFor="add_first_name" className="text-gray-700 dark:text-gray-300 font-medium">
-                  Ism <span className="text-red-500">*</span>
-                </Label>
-                <Input
-                  id="add_first_name"
-                  value={addForm.first_name}
-                  onChange={(e) => setAddForm((prev) => ({ ...prev, first_name: e.target.value }))}
-                  placeholder="Ism"
-                  className="border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="add_last_name" className="text-gray-700 dark:text-gray-300 font-medium">
-                  Familiya <span className="text-red-500">*</span>
-                </Label>
-                <Input
-                  id="add_last_name"
-                  value={addForm.last_name}
-                  onChange={(e) => setAddForm((prev) => ({ ...prev, last_name: e.target.value }))}
-                  placeholder="Familiya"
-                  className="border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="add_phone" className="text-gray-700 dark:text-gray-300 font-medium">
-                  Telefon raqam <span className="text-red-500">*</span>
-                </Label>
-                <Input
-                  id="add_phone"
-                  value={addForm.phone_number}
-                  onChange={(e) => setAddForm((prev) => ({ ...prev, phone_number: e.target.value }))}
-                  placeholder="+998901234567"
-                  className="border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="add_password" className="text-gray-700 dark:text-gray-300 font-medium">
-                  Parol <span className="text-red-500">*</span>
-                </Label>
-                <Input
-                  id="add_password"
-                  type="password"
-                  value={addForm.password}
-                  onChange={(e) => setAddForm((prev) => ({ ...prev, password: e.target.value }))}
-                  placeholder="Kamida 6 belgi"
-                  className="border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                />
-              </div>
-              <DialogFooter className="flex gap-3 pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setShowAddModal(false);
-                    setAddError(null);
-                    setAddForm({ first_name: '', last_name: '', phone_number: '', password: '' });
-                  }}
-                  className="flex-1 "
-                >
-                  Bekor qilish
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={isAdding}
-                  className="flex-1 transition-all duration-300"
-                >
-                  {isAdding ? (
-                    <>
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      Qoʻshilmoqda...
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus className="h-4 w-4 mr-2" />
-                      Qoʻshish
-                    </>
-                  )}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
+        <ParentDialog
+          open={showAddModal || !!editing}
+          parent={editing}
+          onClose={() => {
+            setShowAddModal(false);
+            setEditing(null);
+          }}
+          onSaved={fetchParents}
+        />
 
         {/* View Children Modal */}
         <Dialog open={showChildrenModal} onOpenChange={setShowChildrenModal}>

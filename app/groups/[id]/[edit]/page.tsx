@@ -13,6 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Avatar, EmptyState, PageLoader, PageShell } from '@/components/kit';
 import { BranchField } from '@/components/shell/BranchField';
+import { GroupTypePicker, groupType, type GroupType } from '@/components/groups/GroupType';
 import { LessonsManager } from '@/components/groups/LessonsManager';
 import { groupsApi, type Group } from '@/services/groupsApi';
 import { teachersApi, type Teacher } from '@/services/teachersApi';
@@ -23,9 +24,10 @@ import { cn } from '@/lib/utils';
 const PRICES = [500000, 580000, 600000, 700000];
 const money = (n: number) => n.toLocaleString('ru-RU').replace(/,/g, ' ');
 
-type Form = { name: string; price: string; teacher: string; support: string; room: string; branch: number | null };
+type Form = { type: GroupType; name: string; price: string; teacher: string; support: string; room: string; branch: number | null };
 
 const toForm = (g: any): Form => ({
+  type: groupType(g.group_type).key,
   name: g.name || '',
   price: Number(g.monthly_price) ? String(Math.round(Number(g.monthly_price))) : '',
   teacher: g.teacher_id ? String(g.teacher_id) : '',
@@ -94,6 +96,7 @@ export default function EditGroupPage() {
     try {
       await groupsApi.update(groupId, {
         name: form.name.trim(),
+        group_type: form.type,
         teacher_id: Number(form.teacher),
         support_teacher_id: form.support ? Number(form.support) : null,
         room_id: form.room ? Number(form.room) : null,
@@ -103,7 +106,7 @@ export default function EditGroupPage() {
       toast.success(moved ? 'Guruh boshqa filialga o‘tkazildi' : 'Guruh saqlandi');
       router.push(moved ? '/groups' : `/groups/${groupId}`);
     } catch (err: any) {
-      toast.error(err.message || 'Guruhni saqlashda xatolik');
+      toast.error(err.response?.data?.message || err.message || 'Guruhni saqlashda xatolik');
       setBusy(false);
     }
   };
@@ -144,6 +147,10 @@ export default function EditGroupPage() {
               <div className="space-y-1.5">
                 <Label htmlFor="name">Guruh nomi</Label>
                 <Input id="name" value={form.name} onChange={(e) => set({ name: e.target.value })} className="h-11" />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Guruh turi</Label>
+                <GroupTypePicker value={form.type} onChange={(type) => set({ type })} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="price">Oylik to‘lov</Label>

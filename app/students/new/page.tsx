@@ -34,7 +34,7 @@ export default function NewStudentPage() {
   const [branchId, setBranchId] = useState<number | null>(null);
   // The parent: by default the student's own number (the usual case for children's phones).
   const [sameParent, setSameParent] = useState(true);
-  const [p, setP] = useState({ first: '', last: '', phone: '' });
+  const [p, setP] = useState({ first: '', last: '', phone: '', phone2: '' });
   const [groups, setGroups] = useState<any[] | null>(null);
   const [groupId, setGroupId] = useState('none');
   const [joined, setJoined] = useState(today);
@@ -86,6 +86,8 @@ export default function NewStudentPage() {
       if (!p.first.trim()) err.p_first = 'Ota-ona ismini kiriting';
       if (p.phone.length !== 9) err.p_phone = 'Telefon raqamni toʻliq kiriting';
     }
+    if (p.phone2 && p.phone2.length !== 9) err.p_phone2 = 'Raqamni toʻliq kiriting yoki boʻsh qoldiring';
+    else if (p.phone2 && p.phone2 === (sameParent ? f.phone : p.phone)) err.p_phone2 = 'Birinchi raqam bilan bir xil';
     setErrors(err);
     if (Object.keys(err).length) return toast.error('Maydonlarni tekshiring');
 
@@ -101,6 +103,7 @@ export default function NewStudentPage() {
       fd.append('parent_first_name', sameParent ? f.first.trim() : p.first.trim());
       fd.append('parent_last_name', sameParent ? f.last.trim() : p.last.trim() || f.last.trim());
       fd.append('parent_phone_number', phoneFull(sameParent ? f.phone : p.phone));
+      if (p.phone2) fd.append('parent_phone_number2', phoneFull(p.phone2));
       const st: any = await studentsApi.create(fd, branchId);
 
       if (group && st?.id) {
@@ -177,6 +180,9 @@ export default function NewStudentPage() {
                   </FormField>
                 </div>
               )}
+              <FormField label="Ota-onaning ikkinchi raqami" htmlFor="p-phone2" error={errors.p_phone2} hint="Ixtiyoriy" className="mt-4">
+                <PhoneInput id="p-phone2" value={p.phone2} onChange={(v) => setPar('phone2', v)} invalid={!!errors.p_phone2} />
+              </FormField>
             </FormSection>
 
             <FormSection step={4} title="Guruh" sub="Ixtiyoriy: hoziroq guruhga qoʻshish mumkin." index={4}>

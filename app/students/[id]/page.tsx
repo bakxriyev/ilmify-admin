@@ -21,6 +21,7 @@ import {
 } from '@/components/kit';
 import { studentsApi } from '@/services/studentApi';
 import { paymentsApi } from '@/services/paymentsApi';
+import { ParentDialog } from '@/components/people/ParentDialog';
 import { PayDebtDialog } from '@/components/payments/PayDebtDialog';
 import { StudentFinance } from '@/components/finance/StudentFinance';
 import { attendanceApi } from '@/services/attendanceApi';
@@ -73,6 +74,8 @@ export default function StudentDetailPage() {
   const [delOpen, setDelOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
+  // null = closed; { parent: null } = adding a new one.
+  const [parentDlg, setParentDlg] = useState<{ parent: any } | null>(null);
   const [tgChats, setTgChats] = useState<Awaited<ReturnType<typeof tgAdminApi.studentChats>>>([]);
   const [loginTo, setLoginTo] = useState<(typeof tgChats)[number] | null>(null);
   const [loginBusy, setLoginBusy] = useState(false);
@@ -778,37 +781,56 @@ export default function StudentDetailPage() {
 
             {tab === 'parents' &&
               (parents.length ? (
-                <div className="grid gap-3 md:grid-cols-2">
-                  {parents.map((p: any) => (
-                    <div key={p.id} className="flex items-center gap-3 rounded-[18px] border border-[var(--border)] p-4">
-                      <div className="min-w-0 flex-1">
-                        <Person first={p.first_name} last={p.last_name} seed={`p${p.id}`} size={44} sub={formatPhoneUz(p.phone_number)} />
-                      </div>
-                      {p.phone_number && (
-                        <>
-                          <IconButton label="Nusxalash" onClick={() => copy(p.phone_number, 'Telefon')}>
-                            <Copy />
-                          </IconButton>
-                          <Button variant="outline" size="sm" asChild>
-                            <a href={`tel:${p.phone_number}`}>
-                              <Phone /> Qoʻngʻiroq
-                            </a>
+                <div className="space-y-3">
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {parents.map((p: any) => (
+                      <div key={p.id} className="rounded-[18px] border border-[var(--border)] p-4">
+                        <div className="flex items-center gap-3">
+                          <div className="min-w-0 flex-1">
+                            <Person first={p.first_name} last={p.last_name} seed={`p${p.id}`} size={44} sub="Ota-ona" />
+                          </div>
+                          <Button variant="outline" size="sm" onClick={() => setParentDlg({ parent: p })}>
+                            <Edit /> Tahrirlash
                           </Button>
-                        </>
-                      )}
-                    </div>
-                  ))}
+                        </div>
+                        {[p.phone_number, p.phone_number2].filter(Boolean).map((n: string) => (
+                          <div key={n} className="mt-2 flex items-center gap-2">
+                            <span className="tabular min-w-0 flex-1 truncate text-[14px]">{formatPhoneUz(n)}</span>
+                            <IconButton label="Nusxalash" onClick={() => copy(n, 'Telefon')}>
+                              <Copy />
+                            </IconButton>
+                            <Button variant="outline" size="sm" asChild>
+                              <a href={`tel:${n}`}>
+                                <Phone /> Qoʻngʻiroq
+                              </a>
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                  <Button variant="outline" size="sm" onClick={() => setParentDlg({ parent: null })}>
+                    <Heart /> Yana ota-ona qoʻshish
+                  </Button>
                 </div>
               ) : (
-                <EmptyState icon={Heart} title="Ota-ona bogʻlanmagan" text="Ota-onalar sahifasida yangi ota-ona qoʻshib, shu oʻquvchiga bogʻlang.">
-                  <Button size="sm" variant="outline" onClick={() => router.push('/parents')}>
-                    Ota-onalar
+                <EmptyState icon={Heart} title="Ota-ona bogʻlanmagan" text="Ota-onani shu yerda qoʻshing: u ilovada davomat va toʻlovlarni koʻradi.">
+                  <Button size="sm" onClick={() => setParentDlg({ parent: null })}>
+                    Ota-ona qoʻshish
                   </Button>
                 </EmptyState>
               ))}
           </div>
         </Panel>
       </PageShell>
+
+      <ParentDialog
+        open={!!parentDlg}
+        parent={parentDlg?.parent}
+        studentId={Number(id)}
+        onClose={() => setParentDlg(null)}
+        onSaved={() => void loadStudent()}
+      />
 
       {/* Payment */}
       <PayDebtDialog
