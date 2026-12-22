@@ -7,9 +7,10 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Bell, Search, Sun, Moon, ExternalLink, AlertTriangle, School, UserRound, LogOut, CheckCheck,
+  Bell, Search, Sun, Moon, ExternalLink, AlertTriangle, School, UserRound, LogOut, CheckCheck, Snowflake,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { toggleSnow, useSnow } from '@/lib/snow';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
@@ -90,6 +91,7 @@ export default function Header({ admin, center, onSearch, onLogout }: HeaderProp
 
         {tariff && <TariffChip tariff={tariff} />}
         <Clock />
+        <SnowToggle />
         <ThemeToggle />
         <Notifications admin={admin} />
       </header>
@@ -193,6 +195,18 @@ function IconButton({
     >
       {children}
     </button>
+  );
+}
+
+function SnowToggle() {
+  const on = useSnow();
+  return (
+    <IconButton label="Qor yog'ishi" title={on ? "Qorni o'chirish" : 'Qorni yoqish'} aria-pressed={on} onClick={toggleSnow}>
+      <Snowflake
+        className={cn('size-[18px] transition-[color,transform] duration-300 ease-out', on ? 'rotate-60 text-[var(--accent)]' : 'text-[var(--muted-foreground)]')}
+        strokeWidth={1.9}
+      />
+    </IconButton>
   );
 }
 
@@ -388,6 +402,7 @@ function Notifications({ admin }: { admin: ShellAdmin | null }) {
 function MobileProfile({ admin, onLogout }: { admin: ShellAdmin | null; onLogout: () => void }) {
   const { resolvedTheme, setTheme } = useTheme();
   const dark = resolvedTheme === 'dark';
+  const snow = useSnow();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -406,6 +421,9 @@ function MobileProfile({ admin, onLogout }: { admin: ShellAdmin | null; onLogout
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => setTheme(dark ? 'light' : 'dark')}>
           {dark ? <Sun /> : <Moon />} {dark ? "Yorug' rejim" : "Qorong'i rejim"}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={toggleSnow}>
+          <Snowflake /> {snow ? "Qorni o'chirish" : 'Qorni yoqish'}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onLogout} className="text-[var(--bad)] focus:text-[var(--bad)]">

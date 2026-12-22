@@ -4,6 +4,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "react-hot-toast";
 import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
 import { BranchBoundary } from "@/components/shell/BranchBoundary";
+import Snowfall from "@/components/shell/Snowfall";
 import "./globals.css";
 
 export const viewport: Viewport = {
@@ -32,6 +33,7 @@ export default function RootLayout({
         >
           <ServiceWorkerRegister />
           <BranchBoundary>{children}</BranchBoundary>
+          <Snowfall />
           <Toaster
             position="top-right"
             toastOptions={{

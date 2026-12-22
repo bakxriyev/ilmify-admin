@@ -6,7 +6,8 @@ import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { Command } from 'cmdk';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { CornerDownLeft, Moon, Plus, Search, Sun, UserPlus, UsersRound, GraduationCap } from 'lucide-react';
+import { CornerDownLeft, Moon, Plus, Search, Snowflake, Sun, UserPlus, UsersRound, GraduationCap } from 'lucide-react';
+import { toggleSnow, useSnow } from '@/lib/snow';
 import { canSee, filterSections } from './nav';
 import type { ShellAdmin } from './useShellData';
 
@@ -25,6 +26,7 @@ export default function CommandMenu({
 }) {
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
+  const snow = useSnow();
   const role = admin?.role;
   const perms = admin?.permissions ?? null;
   const features = useCenterFeatures();
@@ -95,6 +97,14 @@ export default function CommandMenu({
                   >
                     {resolvedTheme === 'dark' ? <Sun strokeWidth={1.9} /> : <Moon strokeWidth={1.9} />}
                     <span className="flex-1">{resolvedTheme === 'dark' ? "Yorug' rejimga o'tish" : "Qorong'i rejimga o'tish"}</span>
+                  </Command.Item>
+                  <Command.Item
+                    value="qor yog'ishi snow yoqish o'chirish"
+                    onSelect={() => { toggleSnow(); onOpenChange(false); }}
+                    className={item}
+                  >
+                    <Snowflake strokeWidth={1.9} />
+                    <span className="flex-1">{snow ? "Qorni o'chirish" : 'Qorni yoqish'}</span>
                   </Command.Item>
                 </Command.Group>
               )}
