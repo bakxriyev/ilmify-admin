@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Layout from '@/components/Layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -8,6 +8,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { academySettingsApi, type AcademySettings } from '@/services/academySettingsApi';
+import { receiptApi, type ReceiptView } from '@/services/receiptApi';
+import { printReceipt } from '@/lib/printReceipt';
+import { ReceiptPaper as Paper } from '@/components/payments/ReceiptPaper';
 import {
   Building2,
   Save,
@@ -33,10 +36,25 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
-// The backend model may not yet have a logo column — this extends the form
-// locally so the UI works today. Add `academy_logo` (text/url) to
-// AcademySettings on the backend to persist it permanently.
-type SettingsForm = Partial<AcademySettings> & { academy_logo?: string };
+type SettingsForm = Partial<AcademySettings>;
+
+/** Shrinks the picked picture: small enough to store, and a PNG the bot's PDF can carry. */
+async function toLogo(file: File) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new window.Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(1, 320 / Math.max(img.width, img.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.width * scale));
+    canvas.height = Math.max(1, Math.round(img.height * scale));
+    canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 const TABS = [
   { id: 'main', label: 'Asosiy', icon: Building2 },
@@ -55,7 +73,24 @@ export default function AcademySettingsPage() {
   const [activeTab, setActiveTab] = useState<TabId>('main');
   const [zoom, setZoom] = useState(1);
   const [fullscreen, setFullscreen] = useState(false);
-  const printRef = useRef<HTMLDivElement>(null);
+  const [sample, setSample] = useState<ReceiptView | null>(null);
+  const [sampleError, setSampleError] = useState('');
+
+  // The sample follows the typing: the server lays it out exactly as it will a real receipt.
+  useEffect(() => {
+    if (loading) return;
+    let stale = false;
+    const timer = setTimeout(() => {
+      receiptApi
+        .preview(form)
+        .then((v) => !stale && (setSample(v), setSampleError('')))
+        .catch(() => !stale && setSampleError('Namunani yuklab bo‘lmadi'));
+    }, 350);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [form, loading]);
 
   const load = async () => {
     try {
@@ -98,75 +133,21 @@ export default function AcademySettingsPage() {
   const set = <K extends keyof SettingsForm>(key: K, value: SettingsForm[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
 
-  const handleLogoUpload = (file?: File) => {
+  const handleLogoUpload = async (file?: File) => {
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      toast.error("Logotip hajmi 2MB dan oshmasligi kerak");
-      return;
+    try {
+      set('logo', await toLogo(file));
+    } catch {
+      toast.error('Rasmni o‘qib bo‘lmadi');
     }
-    const reader = new FileReader();
-    reader.onload = () => set('academy_logo', reader.result as string);
-    reader.readAsDataURL(file);
   };
-
-  const handlePrint = () => {
-    if (!printRef.current) return;
-    const win = window.open('', '_blank', 'width=420,height=700');
-    if (!win) return;
-    win.document.write(`
-      <html>
-        <head>
-          <title>Chek — sinov</title>
-          <script src="https://cdn.tailwindcss.com"></script>
-          <style>
-            @media print { @page { margin: 8mm; } }
-            body { margin: 0; background: #fff; font-family: 'Courier New', monospace; }
-          </style>
-        </head>
-        <body>${printRef.current.innerHTML}</body>
-      </html>
-    `);
-    win.document.close();
-    win.onload = () => {
-      win.focus();
-      win.print();
-    };
-  };
-
-  const preview = useMemo(
-    () => ({
-      logo: form.academy_logo || '',
-      academyName: form.academy_name || '',
-      header: form.receipt_header || '',
-      footer: form.receipt_footer || '',
-      note: form.receipt_note || '',
-      thankYou: form.receipt_thank_you_text || '',
-      footerText: form.footer_text || '',
-      phone1: form.phone1 || '',
-      phone2: form.phone2 || '',
-      phone3: form.phone3 || '',
-      website: form.website || '',
-      instagram: form.instagram || '',
-      tgLink: form.telegram_bot_link || '',
-      address: form.address || '',
-      hasPhones: !!(form.phone1 || form.phone2 || form.phone3),
-      hasSocial: !!(form.website || form.instagram || form.telegram_bot_link),
-      hasAddress: !!form.address,
-    }),
-    [form]
-  );
-
-  const today = new Date();
-  const months = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
-  const dateStr = `${today.getDate()}-${months[today.getMonth()]} ${today.getFullYear()}`;
-  const receiptNo = 'REC-20260701-000001';
 
   if (loading) {
     return (
       <Layout>
         <div className="p-4 md:p-6 w-full max-w-6xl mx-auto space-y-5">
           <Skeleton className="h-16 rounded-2xl" />
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-5">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_400px] gap-5">
             <Skeleton className="h-[520px] rounded-2xl" />
             <Skeleton className="h-[520px] rounded-2xl" />
           </div>
@@ -174,148 +155,6 @@ export default function AcademySettingsPage() {
       </Layout>
     );
   }
-
-  const rw = form.receipt_width || 320;
-  const rfs = form.receipt_font_size || 13;
-
-  const ReceiptPaper = ({ scale = 1 }: { scale?: number }) => (
-    <div
-      className="bg-white shadow-[0_10px_30px_-8px_rgba(0,0,0,0.25)] rounded-sm relative"
-      style={{
-        width: rw,
-        fontFamily: "'Courier New', monospace",
-        fontSize: rfs,
-        transform: `scale(${scale})`,
-        transformOrigin: 'top center',
-      }}
-    >
-      {/* punch holes to sell the "receipt roll" look */}
-      <div className="absolute -left-[7px] top-10 w-3.5 h-3.5 rounded-full bg-gray-100 border border-gray-200" />
-      <div className="absolute -right-[7px] top-10 w-3.5 h-3.5 rounded-full bg-gray-100 border border-gray-200" />
-
-      <div className="p-4 pt-5 space-y-2 leading-tight text-black">
-        {/* Logo + Header */}
-        <div className="text-center">
-          {preview.logo ? (
-            <img src={preview.logo} alt="Logo" className="h-11 mx-auto mb-1.5 object-contain" />
-          ) : preview.academyName ? (
-            <div className="h-9 w-9 mx-auto mb-1.5 rounded-full bg-amber-600/10 flex items-center justify-center">
-              <Building2 className="h-4.5 w-4.5 text-amber-700" />
-            </div>
-          ) : null}
-          {preview.academyName && (
-            <p className="font-bold uppercase tracking-wider whitespace-pre-line" style={{ fontSize: rfs + 4 }}>{preview.academyName}</p>
-          )}
-          {preview.header && <p className="text-gray-600 mt-0.5" style={{ fontSize: rfs - 2 }}>{preview.header}</p>}
-          {(preview.academyName || preview.header) && (
-            <div className="border-t border-dashed border-gray-400 my-1.5" />
-          )}
-        </div>
-
-        {/* Receipt meta */}
-        <div style={{ fontSize: rfs - 1 }}>
-          <div className="flex justify-between gap-2">
-            <span>Chek №:</span>
-            <span className="font-semibold text-right break-words max-w-[60%]">{receiptNo}</span>
-          </div>
-          <div className="flex justify-between gap-2">
-            <span>Sana:</span>
-            <span className="text-right break-words max-w-[60%]">{dateStr}</span>
-          </div>
-          <div className="flex justify-between gap-2">
-            <span>O'quvchi:</span>
-            <span className="text-right break-words max-w-[60%]">Test User</span>
-          </div>
-          <div className="flex justify-between gap-2">
-            <span>Telefon:</span>
-            <span className="text-right break-words max-w-[60%]">+998901234567</span>
-          </div>
-          <div className="flex justify-between gap-2">
-            <span>Parol:</span>
-            <span className="text-right break-words max-w-[60%]">12345</span>
-          </div>
-          <div className="flex justify-between gap-2">
-            <span>Guruh:</span>
-            <span className="text-right break-words max-w-[60%]">Frontend N3</span>
-          </div>
-          <div className="border-t border-dashed border-gray-400 my-1.5" />
-        </div>
-
-        {/* Items */}
-        <div style={{ fontSize: rfs - 1 }}>
-          <div className="flex justify-between font-semibold">
-            <span>To'lov:</span>
-            <span>200,000 so'm</span>
-          </div>
-          <div className="flex justify-between">
-            <span>To'lov turi:</span>
-            <span>Naqt</span>
-          </div>
-          <div className="border-t border-dashed border-gray-400 my-1" />
-          <div className="flex justify-between font-bold" style={{ fontSize: rfs + 2 }}>
-            <span>JAMI:</span>
-            <span>200,000 so'm</span>
-          </div>
-        </div>
-
-        <div className="border-t border-dashed border-gray-400 my-1.5" />
-
-        <div className="text-center space-y-0.5">
-          {preview.thankYou && <p className="text-[10px] font-semibold">{preview.thankYou}</p>}
-          {preview.footerText && <p className="text-[8px] text-gray-500">{preview.footerText}</p>}
-          {preview.footer && <p className="text-[8px] text-gray-600">{preview.footer}</p>}
-          {preview.address && <p className="text-[8px] text-gray-500">{preview.address}</p>}
-          {preview.hasPhones && (
-            <div className="flex items-center justify-center gap-1 text-[8px] text-gray-500 mt-0.5">
-              <img src="https://png.pngtree.com/png-vector/20201028/ourmid/pngtree-phone-icon-in-solid-circle-png-image_2380227.jpg" alt="Tel" className="w-3 h-3 rounded-full object-cover" />
-              <span>{[preview.phone1, preview.phone2, preview.phone3].filter(Boolean).join(', ')}</span>
-            </div>
-          )}
-          {preview.hasSocial && (
-            <div className="flex items-center justify-center flex-wrap gap-x-2 gap-y-0.5 mt-1 text-[8px] text-gray-500">
-              {preview.tgLink && (
-                <span className="flex items-center gap-0.5">
-                  <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/8/82/Telegram_logo.svg/3840px-Telegram_logo.svg.png" alt="TG" className="w-3.5 h-3.5 object-cover rounded" />
-                  <span>{preview.tgLink}</span>
-                </span>
-              )}
-              {preview.instagram && (
-                <span className="flex items-center gap-0.5">
-                  <img src="https://upload.wikimedia.org/wikipedia/commons/a/a5/Instagram_icon.png" alt="IG" className="w-3.5 h-3.5 object-cover rounded" />
-                  <span>{preview.instagram}</span>
-                </span>
-              )}
-              {preview.website && (
-                <span className="flex items-center gap-0.5">
-                  <span className="inline-flex items-center justify-center w-3.5 h-3.5 bg-blue-600 text-white rounded text-[7px] font-bold">W</span>
-                  <span>{preview.website.replace(/^https?:\/\//, '').replace(/\/$/, '')}</span>
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* torn bottom edge */}
-      <div
-        className="h-2.5 w-full"
-        style={{
-          background: 'inherit',
-          backgroundColor: '#fff',
-          WebkitMaskImage:
-            'linear-gradient(135deg, black 25%, transparent 25.5%), linear-gradient(225deg, black 25%, transparent 25.5%)',
-          maskImage:
-            'linear-gradient(135deg, black 25%, transparent 25.5%), linear-gradient(225deg, black 25%, transparent 25.5%)',
-          WebkitMaskSize: '9px 14px',
-          maskSize: '9px 14px',
-          WebkitMaskPosition: 'top left',
-          maskPosition: 'top left',
-          WebkitMaskRepeat: 'repeat-x',
-          maskRepeat: 'repeat-x',
-        }}
-      />
-    </div>
-  );
 
   return (
     <Layout>
@@ -341,7 +180,7 @@ export default function AcademySettingsPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_400px] gap-5 items-start">
           {/* Left: Tabbed form */}
           <div className="space-y-4">
             {/* Tab bar */}
@@ -533,10 +372,10 @@ export default function AcademySettingsPage() {
                   Logotip chekning yuqori qismida ko'rinadi. PNG yoki SVG, orqa foni shaffof bo'lgani tavsiya etiladi.
                 </p>
 
-                {preview.logo ? (
+                {form.logo ? (
                   <div className="flex items-center gap-4">
                     <div className="h-20 w-20 rounded-xl border border-gray-200 bg-gray-50 flex items-center justify-center overflow-hidden">
-                      <img src={preview.logo} alt="Logo" className="max-h-16 max-w-16 object-contain" />
+                      <img src={form.logo} alt="Logo" className="max-h-16 max-w-16 object-contain" />
                     </div>
                     <div className="flex flex-col gap-2">
                       <label className="cursor-pointer">
@@ -546,7 +385,7 @@ export default function AcademySettingsPage() {
                         <input type="file" accept="image/*" className="hidden" onChange={(e) => handleLogoUpload(e.target.files?.[0])} />
                       </label>
                       <button
-                        onClick={() => set('academy_logo', '')}
+                        onClick={() => set('logo', '')}
                         className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-600 hover:text-red-700"
                       >
                         <XIcon className="h-3.5 w-3.5" /> Logotipni o'chirish
@@ -598,14 +437,12 @@ export default function AcademySettingsPage() {
                 </div>
               </div>
 
-              <div className="bg-gradient-to-b from-gray-50 to-gray-100 p-6 flex justify-center overflow-auto max-h-[560px]">
-                <div ref={printRef}>
-                  <ReceiptPaper scale={zoom} />
-                </div>
+              <div className="bg-gradient-to-b from-gray-50 to-gray-100 p-6 flex justify-center overflow-auto max-h-[640px]">
+                {sample ? <Paper view={sample} zoom={zoom} /> : <p className="py-10 text-xs text-gray-400">{sampleError || 'Yuklanmoqda…'}</p>}
               </div>
 
               <div className="px-4 py-3 border-t border-gray-100">
-                <Button variant="outline" size="sm" onClick={handlePrint} className="w-full text-xs h-8">
+                <Button variant="outline" size="sm" onClick={() => sample && printReceipt(sample)} disabled={!sample} className="w-full text-xs h-8">
                   <Printer className="h-3.5 w-3.5 mr-1.5" /> Sinov chekni chop etish
                 </Button>
               </div>
@@ -630,7 +467,7 @@ export default function AcademySettingsPage() {
             <Minimize2 className="h-5 w-5" />
           </button>
           <div className="overflow-auto max-h-full py-8" onClick={(e) => e.stopPropagation()}>
-            <ReceiptPaper scale={1.7} />
+            {sample && <Paper view={sample} zoom={1.5} />}
           </div>
         </div>
       )}

@@ -1,165 +1,159 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight, Download, Eye, Loader2, Printer, ReceiptText, RefreshCw, Search } from 'lucide-react';
+import toast from 'react-hot-toast';
 import Layout from '@/components/Layout';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { receiptApi, type Receipt } from '@/services/receiptApi';
-import { ReceiptIcon, RefreshCw, Printer, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { PageHeader, PageShell } from '@/components/kit';
+import { ReceiptPaper } from '@/components/payments/ReceiptPaper';
+import { printReceipt } from '@/lib/printReceipt';
+import { receiptApi, type ReceiptHistoryRow, type ReceiptView } from '@/services/receiptApi';
+import { apiError } from '@/services/superApi';
+import { cn } from '@/lib/utils';
 
-const statusColors: Record<string, string> = {
-  printed: 'bg-emerald-100 text-emerald-700 border-emerald-200',
-  pending: 'bg-amber-100 text-amber-700 border-amber-200',
-  failed: 'bg-red-100 text-red-700 border-red-200',
-  reprinted: 'bg-blue-100 text-blue-700 border-blue-200',
-  cancelled: 'bg-gray-100 text-gray-500 border-gray-200',
-};
-
-const statusLabels: Record<string, string> = {
-  printed: 'Chop etilgan',
-  pending: 'Kutilmoqda',
-  failed: 'Xatolik',
-  reprinted: 'Qayta chop etilgan',
-  cancelled: 'Bekor qilingan',
-};
-
-const monthNames = ['Yanvar','Fevral','Mart','Aprel','May','Iyun','Iyul','Avgust','Sentabr','Oktabr','Noyabr','Dekabr'];
+const MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+const TYPES: Record<string, string> = { naqt: 'Naqd', karta: 'Karta', click: 'Click', payme: 'Payme', uzum: 'Uzum', paynet: 'Paynet', yarim_naqt_yarim_karta: 'Naqd + karta' };
+const STATES = [['', 'Hammasi'], ['active', 'To‘langan'], ['cancelled', 'Bekor qilingan']] as const;
+const when = (d: string) => new Date(d).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '');
+const som = (n: number) => `${Math.round(n).toLocaleString('ru-RU')} so‘m`;
 
 export default function ReceiptHistoryPage() {
-  const [receipts, setReceipts] = useState<Receipt[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<{ rows: ReceiptHistoryRow[]; count: number; totalPages: number } | null>(null);
+  const [failed, setFailed] = useState('');
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [total, setTotal] = useState(0);
+  const [search, setSearch] = useState('');
+  const [state, setState] = useState('');
+  const [open, setOpen] = useState<ReceiptHistoryRow | null>(null);
 
-  const load = async (p: number) => {
+  const load = useCallback(async () => {
     try {
-      setLoading(true);
-      const data = await receiptApi.getAll(p, 20);
-      setReceipts(data.rows);
-      setTotalPages(data.totalPages);
-      setTotal(data.count);
-      setPage(data.page);
-    } catch {} finally { setLoading(false); }
-  };
+      setData(await receiptApi.history({ page, limit: 20, q: search.trim() || undefined, state: state || undefined }));
+      setFailed('');
+    } catch (e) {
+      setFailed(apiError(e, 'Cheklarni yuklab bo‘lmadi'));
+    }
+  }, [page, search, state]);
 
-  useEffect(() => { load(page); }, []);
+  useEffect(() => {
+    const timer = setTimeout(() => void load(), 250);
+    return () => clearTimeout(timer);
+  }, [load]);
 
   return (
     <Layout>
-      <div className="p-4 md:p-6 w-full max-w-6xl mx-auto space-y-5">
-        <div className="flex items-center justify-between bg-white rounded-2xl shadow-sm border border-gray-100 p-4 md:p-5">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-gradient-to-br from-indigo-600 to-indigo-700 rounded-xl shadow-sm">
-              <ReceiptIcon className="h-5 w-5 text-white" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-gray-900">Cheklar tarixi</h1>
-              <p className="text-gray-400 text-xs mt-0.5">Jami: {total} ta chek</p>
-            </div>
+      <PageShell className="space-y-4">
+        <PageHeader title="Cheklar tarixi" subtitle={data ? `Jami ${data.count} ta chek` : 'Har bir to‘lovning cheki'} />
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-52 flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--faint)]" />
+            <Input className="h-10 pl-9" placeholder="Ism, telefon yoki chek raqami" aria-label="Chek qidirish" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
           </div>
-          <Button variant="outline" size="sm" onClick={() => load(page)} className="text-xs h-9">
-            <RefreshCw className="h-3.5 w-3.5 mr-1" /> Yangilash
-          </Button>
+          <div className="flex gap-1">
+            {STATES.map(([value, label]) => (
+              <button key={value} type="button" aria-pressed={state === value} onClick={() => { setState(value); setPage(1); }}
+                className={cn('h-10 rounded-[12px] border px-3 text-[13px] font-semibold', state === value ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]' : 'border-[var(--border)]')}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <Button variant="outline" className="h-10" onClick={() => void load()} aria-label="Yangilash"><RefreshCw /></Button>
         </div>
 
-        {loading ? (
-          <div className="space-y-3">
-            {[1,2,3,4,5].map(i => <Skeleton key={i} className="h-20 rounded-xl" />)}
+        {failed ? (
+          <div className="lg-surface flex flex-wrap items-center justify-between gap-3 rounded-[18px] p-4 text-[14px] text-[var(--bad)]">
+            {failed}
+            <Button variant="outline" onClick={() => void load()}><RefreshCw /> Qayta urinish</Button>
           </div>
-        ) : receipts.length === 0 ? (
-          <div className="text-center py-16 bg-white rounded-2xl border border-gray-100">
-            <ReceiptIcon className="h-12 w-12 text-gray-200 mx-auto mb-3" />
-            <p className="text-gray-400 font-semibold">Cheklar mavjud emas</p>
+        ) : !data ? (
+          <div className="space-y-2">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-16 rounded-[16px]" />)}</div>
+        ) : !data.rows.length ? (
+          <div className="lg-surface rounded-[22px] py-14 text-center text-[var(--muted-foreground)]">
+            <ReceiptText className="mx-auto mb-2 size-9 opacity-40" />
+            {search || state ? 'Bunday chek topilmadi' : 'Hali to‘lov qabul qilinmagan'}
           </div>
         ) : (
-          <>
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-gray-100 bg-gray-50/50">
-                      <th className="text-left py-3 px-4 text-gray-400 text-[10px] font-semibold uppercase">Chek №</th>
-                      <th className="text-left py-3 px-4 text-gray-400 text-[10px] font-semibold uppercase">Student</th>
-                      <th className="text-left py-3 px-4 text-gray-400 text-[10px] font-semibold uppercase">Guruh</th>
-                      <th className="text-left py-3 px-4 text-gray-400 text-[10px] font-semibold uppercase">Oy</th>
-                      <th className="text-right py-3 px-4 text-gray-400 text-[10px] font-semibold uppercase">Summa</th>
-                      <th className="text-left py-3 px-4 text-gray-400 text-[10px] font-semibold uppercase">To'lov turi</th>
-                      <th className="text-left py-3 px-4 text-gray-400 text-[10px] font-semibold uppercase">Status</th>
-                      <th className="text-left py-3 px-4 text-gray-400 text-[10px] font-semibold uppercase">Sana</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {receipts.map(r => (
-                      <tr key={r.id} className="border-b border-gray-50 hover:bg-gray-50/50 transition-colors">
-                        <td className="py-3 px-4">
-                          <span className="font-bold text-gray-800 text-xs">{r.receipt_number}</span>
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="text-xs text-gray-900 font-medium">
-                            {r.payment?.student ? `${r.payment.student.first_name} ${r.payment.student.last_name}` : '-'}
-                          </div>
-                          {r.payment?.student?.phone_number && (
-                            <div className="text-[10px] text-gray-400">{r.payment.student.phone_number}</div>
-                          )}
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className="text-xs text-gray-600">{r.payment?.group?.name || '-'}</span>
-                        </td>
-                        <td className="py-3 px-4">
-                          {r.payment ? (
-                            <span className="text-xs text-gray-600">{monthNames[(r.payment.month || 1) - 1]} {r.payment.year}</span>
-                          ) : '-'}
-                        </td>
-                        <td className="py-3 px-4 text-right">
-                          <span className="font-bold text-gray-800 text-xs">{Math.floor(r.total).toLocaleString()} so'm</span>
-                        </td>
-                        <td className="py-3 px-4">
-                          {r.payment?.payment_type ? (
-                            <Badge className={`text-[10px] px-1.5 py-0.5 ${
-                              r.payment.payment_type === 'naqt' ? 'bg-green-50 text-green-700 border-green-200' :
-                              r.payment.payment_type === 'karta' ? 'bg-purple-50 text-purple-700 border-purple-200' :
-                              r.payment.payment_type === 'click' ? 'bg-blue-50 text-blue-700 border-blue-200' :
-                              'bg-gray-50 text-gray-600 border-gray-200'
-                            }`}>
-                              {r.payment.payment_type === 'naqt' ? 'Naqd' : r.payment.payment_type === 'karta' ? 'Karta' : r.payment.payment_type === 'click' ? 'Click' : r.payment.payment_type}
-                            </Badge>
-                          ) : (
-                            <span className="text-xs text-gray-400">-</span>
-                          )}
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${statusColors[r.status] || 'bg-gray-100 text-gray-600'}`}>
-                            {statusLabels[r.status] || r.status}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4">
-                          <span className="text-xs text-gray-500">
-                            {r.created_at ? (() => { const d = new Date(r.created_at); return `${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.${d.getFullYear()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`; })() : '-'}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
-              <p className="text-xs text-gray-400">Sahifa {page} / {totalPages}</p>
-              <div className="flex items-center gap-2">
-                <Button variant="outline" size="sm" onClick={() => load(page - 1)} disabled={page <= 1} className="h-8 text-xs">
-                  <ChevronLeft className="h-3.5 w-3.5 mr-1" /> Oldingi
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => load(page + 1)} disabled={page >= totalPages} className="h-8 text-xs">
-                  Keyingi <ChevronRight className="h-3.5 w-3.5 ml-1" />
-                </Button>
-              </div>
-            </div>
-          </>
+          <ul className="lg-surface divide-y divide-[var(--border)] overflow-hidden rounded-[20px]">
+            {data.rows.map((r) => (
+              <li key={r.payment_id}>
+                <button type="button" onClick={() => setOpen(r)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-[var(--accent-soft)]">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[14px] font-semibold">{r.student}</p>
+                    <p className="truncate text-[12px] text-[var(--faint)]">
+                      {r.number} · {r.group_name || 'Guruhsiz'} · {MONTHS[r.month - 1]} {r.year}
+                    </p>
+                  </div>
+                  <div className="hidden text-right text-[12px] text-[var(--faint)] sm:block">
+                    <p>{when(r.paid_at)}</p>
+                    <p>{TYPES[r.payment_type || ''] || r.payment_type || 'Naqd'}</p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className={cn('text-[14px] font-bold tabular-nums', r.cancelled_at && 'text-[var(--faint)] line-through')}>{som(r.amount)}</p>
+                    {r.cancelled_at && <p className="text-[11px] font-semibold text-[var(--bad)]">Bekor qilingan</p>}
+                  </div>
+                  <Eye className="size-4 shrink-0 text-[var(--faint)]" />
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
-      </div>
+
+        {data && data.totalPages > 1 && (
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[12.5px] text-[var(--faint)]">Sahifa {page} / {data.totalPages}</p>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft /> Oldingi</Button>
+              <Button variant="outline" size="sm" disabled={page >= data.totalPages} onClick={() => setPage(page + 1)}>Keyingi <ChevronRight /></Button>
+            </div>
+          </div>
+        )}
+      </PageShell>
+
+      {open && <ReceiptDialog row={open} onClose={() => setOpen(null)} />}
     </Layout>
+  );
+}
+
+function ReceiptDialog({ row, onClose }: { row: ReceiptHistoryRow; onClose: () => void }) {
+  const [view, setView] = useState<ReceiptView | null>(null);
+  const [failed, setFailed] = useState('');
+
+  useEffect(() => {
+    receiptApi.view([row.payment_id]).then(setView).catch((e) => setFailed(apiError(e, 'Chekni ochib bo‘lmadi')));
+  }, [row.payment_id]);
+
+  const download = async () => {
+    try {
+      const url = URL.createObjectURL(await receiptApi.pdf([row.payment_id]));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `chek_${row.number}.pdf`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      toast.error('PDF yuklab bo‘lmadi');
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Chek {row.number}</DialogTitle>
+          <DialogDescription>{row.student}</DialogDescription>
+        </DialogHeader>
+        <div className="overflow-x-auto">
+          {view ? <ReceiptPaper view={view} /> : failed ? <p className="py-8 text-center text-[13px] text-[var(--bad)]">{failed}</p> : <Loader2 className="mx-auto my-10 size-6 animate-spin text-[var(--faint)]" />}
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="outline" disabled={!view} onClick={() => void download()}><Download /> PDF</Button>
+          <Button disabled={!view} onClick={() => view && printReceipt(view)}><Printer /> Chop etish</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

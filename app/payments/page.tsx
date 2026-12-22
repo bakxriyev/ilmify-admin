@@ -17,14 +17,11 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from '@/components/ui/dialog';
 import { paymentsApi, type GroupPaymentSummary, type PaymentStats, type Payment } from '@/services/paymentsApi';
-import { receiptApi } from '@/services/receiptApi';
 import { PayDebtDialog } from '@/components/payments/PayDebtDialog';
 import { EditPaymentDialog, type EditablePayment } from '@/components/payments/EditPaymentDialog';
 import { CancelPaymentDialog, type CancellablePayment } from '@/components/payments/CancelPaymentDialog';
 import { openStudentFinance, useFinanceVersion } from '@/lib/studentFinance';
-import { academySettingsApi } from '@/services/academySettingsApi';
-import { printReceipt } from '@/lib/printReceipt';
-import type { ReceiptLineItem } from '@/lib/printReceipt';
+import { printPayments } from '@/lib/printReceipt';
 
 import { groupsApi, type Group } from '@/services/groupsApi';
 import { studentsApi, type Student } from '@/services/studentApi';
@@ -106,8 +103,6 @@ export default function PaymentsPage() {
   const [newCardAmount, setNewCardAmount] = useState('');
   const [submittingNewPayment, setSubmittingNewPayment] = useState(false);
 
-  const [academySettings, setAcademySettings] = useState<any>(null);
-
   // Pagination
   const [page, setPage] = useState(1);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -123,16 +118,14 @@ export default function PaymentsPage() {
   const loadData = async () => {
     try {
       setLoading(true);
-      const [overview, s, g, aset] = await Promise.all([
+      const [overview, s, g] = await Promise.all([
         paymentsApi.getStudentsOverview(Number(filterMonth), Number(filterYear)),
         paymentsApi.getStats(),
         groupsApi.getAll({ limit: 100 }),
-        academySettingsApi.get(),
       ]);
       setItems(overview);
       setStats(s);
       setGroups(g.data);
-      setAcademySettings(aset);
     } catch { toast.error("Ma'lumotlarni yuklashda xatolik"); }
     finally { setLoading(false); }
   };
@@ -253,6 +246,7 @@ export default function PaymentsPage() {
         group_names: items.map(i => i.group?.name).filter(Boolean),
         monthly_price: items.reduce((s, i) => s + i.monthly_price, 0),
         paid_amount: items.reduce((s, i) => s + i.paid_amount, 0),
+        payment_ids: items.flatMap(i => i.payment_ids || []),
         debt: items.reduce((s, i) => s + i.debt, 0),
         status: items.every(i => i.status === 'paid') ? 'paid'
               : items.some(i => i.status === 'paid' || i.status === 'partial') ? 'partial'
@@ -365,58 +359,7 @@ export default function PaymentsPage() {
     } catch { toast.error("Qarzdorliklarni yuklashda xatolik"); }
   };
 
-  const getCenterLogoUrl = (): string | undefined => {
-    try {
-      const raw = localStorage.getItem('admin');
-      if (!raw) return undefined;
-      const a = JSON.parse(raw);
-      if (a.center?.logo) {
-        const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'https://api.ilmify-edu.uz';
-        return `${baseUrl}/uploads/centers/${a.center.logo}`;
-      }
-    } catch {}
-    return undefined;
-  };
 
-  const printAfterPayment = (student: any, groupName: string, month: number, year: number, amount: number, ptype: string, paymentId?: number) => {
-    const adminRaw = typeof window !== 'undefined' ? localStorage.getItem('admin') : '';
-    let adminName = 'Admin';
-    try { const a = JSON.parse(adminRaw || '{}'); adminName = a.full_name || `${a.first_name || ''} ${a.last_name || ''}`.trim() || 'Admin'; } catch {}
-    const settings = academySettings || {};
-    const now = new Date();
-    const paidAtStr = `${now.getDate().toString().padStart(2, '0')}.${(now.getMonth() + 1).toString().padStart(2, '0')}.${now.getFullYear()} ${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
-    const studentPassword = student.password || '';
-    printReceipt({
-      receiptNumber: undefined,
-      academyName: settings.academy_name || '',
-      academyLogo: getCenterLogoUrl() || settings.academy_logo || undefined,
-      academyAddress: settings.address || undefined,
-      academyPhones: [settings.phone1, settings.phone2, settings.phone3].filter(Boolean),
-      receiptHeader: settings.receipt_header || undefined,
-      receiptFooter: settings.receipt_footer || undefined,
-      receiptNote: settings.receipt_note || undefined,
-      thankYouText: settings.receipt_thank_you_text || 'Rahmat!',
-      footerText: settings.footer_text || undefined,
-      website: settings.website || undefined,
-      instagram: settings.instagram || undefined,
-      telegramBot: settings.telegram_bot_link || undefined,
-      studentName: `${student.first_name} ${student.last_name}`.trim(),
-      studentPhone: student.phone_number || '',
-      studentPassword: studentPassword,
-      groupName,
-      paidMonth: monthNames[month - 1],
-      paidYear: String(year),
-      paidAt: paidAtStr,
-      paymentType: ptype === 'naqt' ? 'Naqd' : ptype === 'karta' ? 'Karta' : ptype === 'click' ? 'Click' : ptype === 'yarim_naqt_yarim_karta' ? 'Yarim naqd/karta' : ptype || 'Naqd',
-      amount,
-      adminName,
-      receiptWidth: settings.receipt_width || 320,
-      fontSize: settings.receipt_font_size || 13,
-    });
-    if (paymentId) {
-      receiptApi.print({ payment_id: paymentId }).catch(() => {});
-    }
-  };
 
   const handlePaySelectedDebts = () => {
     if (selectedDebtIds.size === 0 || !paymentAmount || Number(paymentAmount) <= 0) {
@@ -452,7 +395,6 @@ export default function PaymentsPage() {
     );
 
     try {
-      const receiptItems: ReceiptLineItem[] = [];
       const allPaymentIds: number[] = [];
       const totalDebtAmount = selectedDebts.reduce((sum: number, d: any) => sum + Number(d.amount), 0);
       let remainingToPay = totalPaidAmount;
@@ -525,12 +467,6 @@ export default function PaymentsPage() {
         }
 
         allPaymentIds.push(result.id);
-        receiptItems.push({
-          groupName: debt.group_name,
-          monthName: monthNames[debt.month - 1],
-          year: debt.year,
-          amount: paidForThisDebt,
-        });
       }
 
       toast.success("To'lov qabul qilindi");
@@ -540,44 +476,7 @@ export default function PaymentsPage() {
       setPaymentAmount('');
       setPaymentNote('');
 
-      const adminRaw = typeof window !== 'undefined' ? localStorage.getItem('admin') : '';
-      let adminName = 'Admin';
-      try { const a = JSON.parse(adminRaw || '{}'); adminName = a.full_name || `${a.first_name || ''} ${a.last_name || ''}`.trim() || 'Admin'; } catch {}
-      const settings = academySettings || {};
-      const now = new Date();
-      const paidAtStr = `${now.getDate().toString().padStart(2, '0')}.${(now.getMonth() + 1).toString().padStart(2, '0')}.${now.getFullYear()} ${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
-      const student = selectedStudentDebts.student;
-      const ptypeLabel = resolvedType === 'naqt' ? 'Naqd' : resolvedType === 'karta' ? 'Karta' : resolvedType === 'click' ? 'Click' : resolvedType === 'yarim_naqt_yarim_karta' ? 'Yarim naqd/karta' : resolvedType || 'Naqd';
-
-      printReceipt({
-        receiptNumber: undefined,
-        academyName: settings.academy_name || '',
-        academyLogo: getCenterLogoUrl() || settings.academy_logo || undefined,
-        academyAddress: settings.address || undefined,
-        academyPhones: [settings.phone1, settings.phone2, settings.phone3].filter(Boolean),
-        receiptHeader: settings.receipt_header || undefined,
-        receiptFooter: settings.receipt_footer || undefined,
-        receiptNote: settings.receipt_note || undefined,
-        thankYouText: settings.receipt_thank_you_text || 'Rahmat!',
-        footerText: settings.footer_text || undefined,
-        website: settings.website || undefined,
-        instagram: settings.instagram || undefined,
-        telegramBot: settings.telegram_bot_link || undefined,
-        studentName: `${student.first_name} ${student.last_name}`.trim(),
-        studentPhone: student.phone_number || '',
-        studentPassword: student.password || '',
-        paidAt: paidAtStr,
-        paymentType: ptypeLabel,
-        amount: totalPaidAmount,
-        adminName,
-        receiptWidth: settings.receipt_width || 320,
-        fontSize: settings.receipt_font_size || 13,
-        items: receiptItems,
-      });
-
-      for (const pid of allPaymentIds) {
-        receiptApi.print({ payment_id: pid }).catch(() => {});
-      }
+      void printPayments(allPaymentIds);
 
       loadData();
       loadYearOverview();
@@ -670,50 +569,7 @@ export default function PaymentsPage() {
       setMultiPayCustomType('');
 
       // Consolidated receipt
-      const adminRaw = typeof window !== 'undefined' ? localStorage.getItem('admin') : '';
-      let adminName = 'Admin';
-      try { const a = JSON.parse(adminRaw || '{}'); adminName = a.full_name || `${a.first_name || ''} ${a.last_name || ''}`.trim() || 'Admin'; } catch {}
-      const settings = academySettings || {};
-      const now = new Date();
-      const paidAtStr = `${now.getDate().toString().padStart(2, '0')}.${(now.getMonth() + 1).toString().padStart(2, '0')}.${now.getFullYear()} ${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
-      const studentPassword = selectedStudentDebts.student.password || '';
-      const items = createdPayments.map(p => ({
-        groupName: p.debt.group_name,
-        paidMonth: monthNames[p.debt.month - 1],
-        paidYear: String(p.debt.year),
-        amount: Math.round(Number(multiPayAmount) / selectedDebts.length),
-      }));
-      printReceipt({
-        receiptNumber: undefined,
-        academyName: settings.academy_name || '',
-        academyLogo: getCenterLogoUrl() || settings.academy_logo || undefined,
-        academyAddress: settings.address || undefined,
-        academyPhones: [settings.phone1, settings.phone2, settings.phone3].filter(Boolean),
-        receiptHeader: settings.receipt_header || undefined,
-        receiptFooter: settings.receipt_footer || undefined,
-        receiptNote: settings.receipt_note || undefined,
-        thankYouText: settings.receipt_thank_you_text || 'Rahmat!',
-        footerText: settings.footer_text || undefined,
-        website: settings.website || undefined,
-        instagram: settings.instagram || undefined,
-        telegramBot: settings.telegram_bot_link || undefined,
-        studentName: `${selectedStudentDebts.student.first_name} ${selectedStudentDebts.student.last_name}`.trim(),
-        studentPhone: selectedStudentDebts.student.phone_number || '',
-        studentPassword: studentPassword,
-        groupName: items.map(i => i.groupName).filter((v, i, a) => a.indexOf(v) === i).join(', '),
-        paidMonth: '',
-        paidYear: '',
-        paidAt: paidAtStr,
-        paymentType: resolvedType === 'naqt' ? 'Naqd' : resolvedType === 'karta' ? 'Karta' : resolvedType === 'click' ? 'Click' : resolvedType || 'Naqd',
-        amount: Number(multiPayAmount),
-        adminName,
-        receiptWidth: settings.receipt_width || 320,
-        fontSize: settings.receipt_font_size || 13,
-        consolidatedItems: items,
-      });
-      createdPayments.forEach(p => {
-        if (p.id) receiptApi.print({ payment_id: p.id }).catch(() => {});
-      });
+      void printPayments(createdPayments.map(p => p.id));
 
       loadData();
       loadYearOverview();
@@ -762,15 +618,7 @@ export default function PaymentsPage() {
       setShowCreateModal(false);
 
       const grp = (selectedStudentDebts.student_groups || []).find((g: any) => g.id === newPaymentGroupId);
-      printAfterPayment(
-        selectedStudentDebts.student,
-        grp?.name || '',
-        Number(newPaymentMonth),
-        Number(newPaymentYear),
-        Number(newPaymentAmount),
-        resolvedType || 'naqt',
-        res.id,
-      );
+      void printPayments([res.id]);
 
       loadData();
       loadYearOverview();
@@ -808,60 +656,8 @@ export default function PaymentsPage() {
     };
   };
 
-  const handlePrintReceipt = async (item: any) => {
-    try {
-      const adminRaw = typeof window !== 'undefined' ? localStorage.getItem('admin') : '';
-      let adminName = 'Admin';
-      try { const a = JSON.parse(adminRaw || '{}'); adminName = a.full_name || `${a.first_name || ''} ${a.last_name || ''}`.trim() || 'Admin'; } catch {}
-
-      let studentPassword = item.student.password || '';
-      if (!studentPassword) {
-        try {
-          const studentData = await studentsApi.getById(String(item.student.id));
-          if (studentData?.password) studentPassword = studentData.password;
-        } catch {}
-      }
-
-      const settings = academySettings || {};
-      const now = new Date();
-      const paidAtStr = `${now.getDate().toString().padStart(2, '0')}.${(now.getMonth() + 1).toString().padStart(2, '0')}.${now.getFullYear()} ${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
-
-      const groupNames: string[] = item.group_names || (item.group?.name ? [item.group.name] : []);
-
-      printReceipt({
-        receiptNumber: undefined,
-        academyName: settings.academy_name || '',
-        academyLogo: getCenterLogoUrl() || settings.academy_logo || undefined,
-        academyAddress: settings.address || undefined,
-        academyPhones: [settings.phone1, settings.phone2, settings.phone3].filter(Boolean),
-        receiptHeader: settings.receipt_header || undefined,
-        receiptFooter: settings.receipt_footer || undefined,
-        receiptNote: settings.receipt_note || undefined,
-        thankYouText: settings.receipt_thank_you_text || 'Rahmat!',
-        footerText: settings.footer_text || undefined,
-        website: settings.website || undefined,
-        instagram: settings.instagram || undefined,
-        telegramBot: settings.telegram_bot_link || undefined,
-        studentName: `${item.student.first_name} ${item.student.last_name}`.trim(),
-        studentPhone: item.student.phone_number || '',
-        studentPassword: studentPassword,
-        groupName: groupNames.join(', ') || '',
-        paidMonth: monthNames[item.month - 1],
-        paidYear: String(item.year),
-        paidAt: paidAtStr,
-        paymentType: (item.payment?.payment_type === 'naqt' ? 'Naqd' : item.payment?.payment_type === 'karta' ? 'Karta' : item.payment?.payment_type === 'click' ? 'Click' : item.payment?.payment_type === 'yarim_naqt_yarim_karta' ? 'Yarim naqd/karta' : item.payment?.payment_type || 'Naqd'),
-        amount: item.paid_amount || item.monthly_price,
-        adminName,
-        receiptWidth: settings.receipt_width || 320,
-        fontSize: settings.receipt_font_size || 13,
-      });
-
-      if (item.payment?.id) {
-        receiptApi.print({ payment_id: item.payment.id }).catch(() => {});
-      }
-    } catch (err: any) {
-      toast.error('Chop etishda xatolik');
-    }
+  const handlePrintReceipt = (item: any) => {
+    void printPayments(item.payment_ids?.length ? item.payment_ids : [item.payment?.id]);
   };
 
   const statusBadge = (status: string) => {

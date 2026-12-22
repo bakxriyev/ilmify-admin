@@ -12,9 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { paymentsApi } from '@/services/paymentsApi';
 import { studentsApi } from '@/services/studentApi';
-import { receiptApi } from '@/services/receiptApi';
-import { academySettingsApi } from '@/services/academySettingsApi';
-import { printReceipt, type ReceiptLineItem } from '@/lib/printReceipt';
+import { printPayments } from '@/lib/printReceipt';
 import { Avatar } from '@/components/kit';
 import { cn } from '@/lib/utils';
 
@@ -95,7 +93,6 @@ export function PayDebtDialog({
   const [adv, setAdv] = useState({ group_id: '', ...nextMonth() });
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ total: number; left: number; items: Array<{ label: string; paid: number; full: boolean }> } | null>(null);
-  const settings = useRef<any>(null);
   const searchSeq = useRef(0);
 
   // Start fresh each time the dialog opens.
@@ -119,7 +116,6 @@ export function PayDebtDialog({
     } catch {
       /* default on */
     }
-    academySettingsApi.get().then((s) => (settings.current = s)).catch(() => undefined);
   }, [open, student]);
 
   // Student search (picker mode).
@@ -214,7 +210,6 @@ export function PayDebtDialog({
     }
     setBusy(true);
     const ids: number[] = [];
-    const items: ReceiptLineItem[] = [];
     const lines: Array<{ label: string; paid: number; full: boolean }> = [];
     try {
       for (const { debt, paid } of plan) {
@@ -236,7 +231,6 @@ export function PayDebtDialog({
           ? await paymentsApi.update(Number(debt.id), body)
           : await paymentsApi.create({ student_id: Number(who.id), group_id: Number(debt.group_id), month: debt.month, year: debt.year, ...body });
         ids.push(r.id);
-        items.push({ groupName: debt.group_name, monthName: MONTHS[debt.month - 1], year: debt.year, amount: paid });
         lines.push({ label: `${MONTHS[debt.month - 1]} ${debt.year} · ${debt.group_name}`, paid, full });
       }
       try {
@@ -244,44 +238,7 @@ export function PayDebtDialog({
       } catch {
         /* ignore */
       }
-      if (print) {
-        const s = settings.current || {};
-        let adminName = 'Admin';
-        try {
-          const a = JSON.parse(localStorage.getItem('admin') || '{}');
-          adminName = a.full_name || `${a.first_name || ''} ${a.last_name || ''}`.trim() || 'Admin';
-        } catch {
-          /* ignore */
-        }
-        const now = new Date();
-        const p2 = (n: number) => String(n).padStart(2, '0');
-        printReceipt({
-          receiptNumber: undefined,
-          academyName: s.academy_name || '',
-          academyLogo: s.academy_logo || undefined,
-          academyAddress: s.address || undefined,
-          academyPhones: [s.phone1, s.phone2, s.phone3].filter(Boolean),
-          receiptHeader: s.receipt_header || undefined,
-          receiptFooter: s.receipt_footer || undefined,
-          receiptNote: s.receipt_note || undefined,
-          thankYouText: s.receipt_thank_you_text || 'Rahmat!',
-          footerText: s.footer_text || undefined,
-          website: s.website || undefined,
-          instagram: s.instagram || undefined,
-          telegramBot: s.telegram_bot_link || undefined,
-          studentName: who.name,
-          studentPhone: data.student?.phone_number || '',
-          studentPassword: data.student?.password || '',
-          paidAt: `${p2(now.getDate())}.${p2(now.getMonth() + 1)}.${now.getFullYear()} ${p2(now.getHours())}:${p2(now.getMinutes())}`,
-          paymentType: TYPE_LABEL[type] || type,
-          amount: total,
-          adminName,
-          receiptWidth: s.receipt_width || 320,
-          fontSize: s.receipt_font_size || 13,
-          items,
-        } as any);
-        for (const id of ids) receiptApi.print({ payment_id: id }).catch(() => undefined);
-      }
+      if (print) void printPayments(ids);
       const leftAfter = advance ? Number(data.total_debt) || 0 : Math.max(0, (Number(data.total_debt) || 0) - Math.min(total, chosenTotal));
       setDone({ total, left: leftAfter, items: lines });
       onPaid?.();

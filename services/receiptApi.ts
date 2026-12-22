@@ -47,6 +47,37 @@ export interface ReceiptTemplate {
   updated_at: string;
 }
 
+export type ReceiptBlock =
+  | { t: 'logo'; src: string }
+  | { t: 'initial'; text: string }
+  | { t: 'title' | 'sub' | 'heading' | 'thanks' | 'note' | 'text' | 'stamp'; text: string }
+  | { t: 'rule'; heavy?: boolean }
+  | { t: 'row' | 'total'; l: string; r: string };
+
+export interface ReceiptView {
+  number: string;
+  width: number;
+  fontSize: number;
+  cancelled: boolean;
+  blocks: ReceiptBlock[];
+  student: string;
+}
+
+export interface ReceiptHistoryRow {
+  payment_id: number;
+  number: string;
+  amount: number;
+  month: number;
+  year: number;
+  payment_type: string | null;
+  paid_at: string;
+  cancelled_at: string | null;
+  cancel_reason: string | null;
+  student: string;
+  phone: string | null;
+  group_name: string | null;
+}
+
 export interface ReceiptListResponse {
   rows: Receipt[];
   count: number;
@@ -66,6 +97,20 @@ export const receiptApi = {
 
   getOne: (id: number) =>
     api.get<Receipt>(`/receipt/${id}`).then(r => r.data),
+
+  /** The receipt of one payment, or of several taken together. */
+  view: (paymentIds: number[]) =>
+    api.get<ReceiptView>('/receipt/view', { params: { payments: paymentIds.join(',') } }).then(r => r.data),
+
+  /** The same file the bot sends. */
+  pdf: (paymentIds: number[]) =>
+    api.get<Blob>('/receipt/view.pdf', { params: { payments: paymentIds.join(',') }, responseType: 'blob' }).then(r => r.data),
+
+  preview: (settings: object) =>
+    api.post<ReceiptView>('/receipt/preview', settings).then(r => r.data),
+
+  history: (params: { page: number; limit?: number; q?: string; state?: string }) =>
+    api.get<{ rows: ReceiptHistoryRow[]; count: number; page: number; totalPages: number }>('/receipt/history', { params }).then(r => r.data),
 
   // Templates
   getTemplates: () =>

@@ -27,6 +27,7 @@ export interface Payment {
 }
 
 export interface GroupPaymentSummary {
+  payment_ids?: number[];
   student: { id: number; first_name: string; last_name: string; phone_number: string; password?: string };
   group?: { id: number; name: string; monthly_price?: number };
   payment: Payment | null;
