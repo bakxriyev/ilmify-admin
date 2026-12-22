@@ -1,7 +1,7 @@
 'use client';
 
 import { useCenterFeatures } from '@/components/shell/useCenterFeatures';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { cn } from '@/lib/utils';
+import { useTgUnread } from '@/lib/tgUnread';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuSeparator, DropdownMenuTrigger,
@@ -35,12 +36,28 @@ interface SidebarProps {
   onLogout: () => void;
 }
 
+const NAV_SCROLL_KEY = 'ilmify.nav.scroll';
+
 export default function Sidebar({ collapsed, onToggle, admin, center, onAdminChange, onLogout }: SidebarProps) {
+  const tgUnread = useTgUnread();
   const pathname = usePathname();
   const features = useCenterFeatures();
   const sections = useMemo(() => filterSections(admin?.role, admin?.permissions ?? null, features), [admin, features]);
   const active = findActive(pathname);
-  const [open, setOpen] = useState<string[]>([]);
+  // Every page mounts its own shell: start with the current page's group already open, so it
+  // doesn't animate open (and shift the whole menu) on each visit.
+  const [open, setOpen] = useState<string[]>(() => (active.leaf && active.item ? [active.item.label] : []));
+  const navRef = useRef<HTMLElement>(null);
+  // Keep the menu where it was between pages instead of jumping back to the top.
+  useLayoutEffect(() => {
+    const el = navRef.current;
+    if (!el) return;
+    const saved = Number(sessionStorage.getItem(NAV_SCROLL_KEY) || 0);
+    if (saved) el.scrollTop = saved;
+    const onScroll = () => sessionStorage.setItem(NAV_SCROLL_KEY, String(el.scrollTop));
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => el.removeEventListener('scroll', onScroll);
+  }, []);
   const [photoOpen, setPhotoOpen] = useState(false);
 
   // Open the group that holds the current page.
@@ -99,15 +116,15 @@ export default function Sidebar({ collapsed, onToggle, admin, center, onAdminCha
         </div>
 
         {/* Navigation */}
-        <nav className="lg-fade-y min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <nav ref={navRef} className="lg-fade-y min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-3 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {sections.map((section, si) => (
-            <div key={section.label} className={cn(si > 0 && 'mt-4')}>
+            <div key={section.label} className={cn(si > 0 && 'mt-4', section.primary && 'pb-3 border-b border-[var(--border)]')}>
               {collapsed ? (
                 si > 0 && <div className="mx-auto mb-3 h-px w-6 bg-[var(--border-strong)]" />
-              ) : (
+              ) : section.primary ? null : (
                 <p className="px-3 pb-1.5 text-[11.5px] font-medium text-[var(--faint)]">{section.label}</p>
               )}
-              <ul className="space-y-0.5">
+              <ul className={section.primary ? 'space-y-1' : 'space-y-0.5'}>
                 {section.items.map((item) => (
                   <li key={item.label}>
                     {item.children ? (
@@ -126,6 +143,8 @@ export default function Sidebar({ collapsed, onToggle, admin, center, onAdminCha
                         label={item.label}
                         active={active.item?.label === item.label && !active.leaf}
                         collapsed={collapsed}
+                        big={section.primary}
+                        count={item.count === 'telegram' ? tgUnread : 0}
                       />
                     )}
                   </li>
@@ -215,7 +234,7 @@ function Lens({ id = 'nav-lens' }: { id?: string }) {
 }
 
 function NavRow({
-  href, icon: Icon, label, active, collapsed, inset, badge,
+  href, icon: Icon, label, active, collapsed, inset, badge, big, count = 0,
 }: {
   href: string;
   icon: NavItem['icon'];
@@ -224,6 +243,9 @@ function NavRow({
   collapsed: boolean;
   inset?: boolean;
   badge?: NavLeaf['badge'];
+  /** A main page: taller row, icon on a tinted tile, larger label. */
+  big?: boolean;
+  count?: number;
 }) {
   const row = (
     <Link
@@ -232,12 +254,23 @@ function NavRow({
       className={cn(
         'group relative flex items-center rounded-[12px] outline-none',
         'focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-0',
-        collapsed ? 'mx-auto size-11 justify-center' : inset ? 'h-9 pl-10 pr-2.5' : 'h-10 px-2.5 gap-3',
+        collapsed ? 'mx-auto size-11 justify-center' : inset ? 'h-9 pl-10 pr-2.5' : big ? 'h-12 gap-3 px-2' : 'h-10 px-2.5 gap-3',
         !active && 'hover:bg-[color-mix(in_oklab,var(--foreground)_6%,transparent)]',
       )}
     >
       {active && <Lens />}
-      {!inset && (
+      {!inset && big && !collapsed ? (
+        <span
+          className={cn(
+            'relative grid size-8 shrink-0 place-items-center rounded-[10px] transition-colors',
+            active
+              ? 'bg-[var(--accent)] text-white shadow-[0_4px_12px_-4px_color-mix(in_oklab,var(--accent)_70%,transparent)]'
+              : 'bg-[color-mix(in_oklab,var(--accent)_10%,transparent)] text-[var(--accent)]',
+          )}
+        >
+          <Icon className="size-[18px]" strokeWidth={2} />
+        </span>
+      ) : !inset && (
         <Icon
           className={cn(
             'relative size-[19px] shrink-0 transition-colors',
@@ -250,11 +283,21 @@ function NavRow({
         <span
           className={cn(
             'relative min-w-0 flex-1 truncate',
-            inset ? 'text-[13.5px]' : 'text-[14px]',
+            inset ? 'text-[13.5px]' : big ? 'text-[15px] tracking-[-0.01em]' : 'text-[14px]',
             active ? 'font-semibold text-[var(--foreground)]' : 'font-medium text-[color-mix(in_oklab,var(--foreground)_78%,transparent)] group-hover:text-[var(--foreground)]',
           )}
         >
           {label}
+        </span>
+      )}
+      {count > 0 && (
+        <span
+          className={cn(
+            'tabular grid h-5 min-w-5 place-items-center rounded-full bg-[#2aabee] px-1.5 text-[11px] font-semibold text-white',
+            collapsed ? 'absolute right-0.5 top-0.5 h-4 min-w-4 px-1 text-[10px]' : 'relative ml-2',
+          )}
+        >
+          {count > 99 ? '99+' : count}
         </span>
       )}
       {!collapsed && badge === 'new' && (

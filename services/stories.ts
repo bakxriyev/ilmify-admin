@@ -84,6 +84,7 @@ export const storiesApi = {
     try {
       const response = await api.post('/stories', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 5 * 60_000, // videos take longer than the default 15 s
       });
       return response.data;
     } catch (error: any) {
@@ -142,6 +143,7 @@ export const storiesApi = {
     try {
       const response = await api.patch(`/stories/${id}`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 5 * 60_000, // videos take longer than the default 15 s
       });
       return response.data;
     } catch (error: any) {

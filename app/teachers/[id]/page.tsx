@@ -1,404 +1,615 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter, useParams } from 'next/navigation';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import Layout from '@/components/Layout';
-import { PageLoader } from '@/components/kit';
+import toast from 'react-hot-toast';
 import {
-  ArrowLeft, User, Mail, Phone, Calendar, GraduationCap, BookOpen,
-  Users, Edit, Trash2, AlertCircle, CheckCircle, Loader2, Building,
-  School, MapPin, DoorOpen, Key, Eye, EyeOff, Award, Clock, Hash, Wallet,
+  ArrowLeft, BookOpen, Building2, CalendarCheck, ChevronLeft, ChevronRight, Clock, Copy, DoorOpen, Edit, Eye,
+  EyeOff, GraduationCap, KeyRound, Loader2, Mail, MoreVertical, Percent, Phone, Trash2, UserRound, Users, Wallet,
 } from 'lucide-react';
+import Layout from '@/components/Layout';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog';
-import { teachersApi, type Teacher } from '@/services/teachersApi';
-import { groupStudentsApi } from '@/services/groupStudentApi';
-import toast from 'react-hot-toast';
+  PageShell, Stats, Panel, PanelBar, PanelTitle, Segmented, Chip, Avatar, EmptyState, PageLoader, formatSum, formatPhoneUz,
+} from '@/components/kit';
+import { teachersApi } from '@/services/teachersApi';
+import { teacherCommissionsApi, type TeacherCommission, type TeacherSalary } from '@/services/teacherCommissionsApi';
+import { teacherAttendanceApi, type TeacherAttendanceRecord } from '@/services/teacherAttendanceApi';
+import { useBranch } from '@/lib/branch';
+import { cn } from '@/lib/utils';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+const MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+const WEEKDAY = ['Yak', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh'];
+const PARITY: Record<string, string> = { odd: 'Toq kunlar', even: 'Juft kunlar', everyday: 'Har kuni' };
+type Tab = 'overview' | 'salary' | 'attendance' | 'groups';
+
+const som = (n: number) => (
+  <>
+    {formatSum(n)}
+    <span className="ml-0.5 text-[0.8em] font-normal text-[var(--faint)]"> soʻm</span>
+  </>
+);
+const pad = (n: number) => String(n).padStart(2, '0');
+const hhmm = (v?: string | null) => (v ? new Date(v).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '—');
 
 export default function TeacherDetailPage() {
   const router = useRouter();
-  const params = useParams();
-  const id = params.id as string;
+  const br = useBranch();
+  const id = String(useParams().id);
 
   const [teacher, setTeacher] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [fetchError, setFetchError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState('overview');
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
-  const [showPasswordModal, setShowPasswordModal] = useState(false);
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+  const [tab, setTab] = useState<Tab>('overview');
+
+  const now = new Date();
+  const [ym, setYm] = useState({ m: now.getMonth() + 1, y: now.getFullYear() });
+  const [salary, setSalary] = useState<TeacherSalary | null | undefined>(undefined);
+  const [commission, setCommission] = useState<TeacherCommission | null>(null);
+  const [visits, setVisits] = useState<TeacherAttendanceRecord[] | null>(null);
+  const [openGroup, setOpenGroup] = useState<number | null>(null);
+
+  const [pctOpen, setPctOpen] = useState(false);
+  const [pct, setPct] = useState('');
+  const [pctBusy, setPctBusy] = useState(false);
+  const [pwOpen, setPwOpen] = useState(false);
+  const [pw, setPw] = useState('');
+  const [pwShow, setPwShow] = useState(false);
+  const [pwBusy, setPwBusy] = useState(false);
+  const [delOpen, setDelOpen] = useState(false);
+  const [delBusy, setDelBusy] = useState(false);
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        setFetchError(null);
-        const data = await teachersApi.getById(id);
-        setTeacher(data);
-      } catch (err: any) {
-        const msg = err?.response?.data?.message || err?.message || "Ma'lumotlarni yuklashda xatolik";
-        setFetchError(msg);
-        toast.error(msg);
-      }
-      finally { setLoading(false); }
+    let live = true;
+    setLoading(true);
+    teachersApi
+      .getById(id)
+      .then((t) => live && setTeacher(t))
+      .catch(() => live && setTeacher(null))
+      .finally(() => live && setLoading(false));
+    teacherCommissionsApi
+      .getAll()
+      .then((list) => live && setCommission(list.find((c) => String(c.teacher_id) === id) || null))
+      .catch(() => undefined);
+    return () => {
+      live = false;
     };
-    fetchData();
   }, [id]);
 
-  const monthNames = ['Yanvar','Fevral','Mart','Aprel','May','Iyun','Iyul','Avgust','Sentabr','Oktabr','Noyabr','Dekabr'];
-  const formatLessonDate = (dateString: string) => {
-    const d = new Date(dateString);
-    return `${d.getDate()} ${monthNames[d.getMonth()]}`;
-  };
-  const formatLessonDateFull = (dateString: string) => {
-    const d = new Date(dateString);
-    const weekdays = ['Yak','Du','Se','Cho','Pay','Ju','Sha'];
-    return `${weekdays[d.getDay()]}, ${d.getDate()} ${monthNames[d.getMonth()]}`;
-  };
-  const formatPhone = (phone: string) => {
-    const digits = phone.replace(/\D/g, '');
-    if (digits.length === 12 && digits.startsWith('998'))
-      return `+${digits.slice(0, 3)} ${digits.slice(3, 5)} ${digits.slice(5, 8)} ${digits.slice(8)}`;
-    return phone;
+  // The month's salary (attendance-weighted) and the teacher's check-ins at the center.
+  const loadMonth = useCallback(async () => {
+    setSalary(undefined);
+    setVisits(null);
+    const last = new Date(ym.y, ym.m, 0).getDate();
+    const [s, v] = await Promise.allSettled([
+      teacherCommissionsApi.getSalaries(ym.m, ym.y),
+      teacherAttendanceApi.getAllRecords({ teacher_id: Number(id), start_date: `${ym.y}-${pad(ym.m)}-01`, end_date: `${ym.y}-${pad(ym.m)}-${last}`, limit: 100 }),
+    ]);
+    setSalary(s.status === 'fulfilled' ? s.value.find((t) => String(t.teacher_id) === id) || null : null);
+    setVisits(v.status === 'fulfilled' ? ((v.value as any)?.data ?? (Array.isArray(v.value) ? v.value : [])) : []);
+  }, [id, ym]);
+  useEffect(() => {
+    void loadMonth();
+  }, [loadMonth]);
+
+  const groups = useMemo(() => {
+    if (!teacher) return [] as any[];
+    return [
+      ...(teacher.mainGroups || []).map((g: any) => ({ ...g, role: 'main' })),
+      ...(teacher.supportGroups || []).map((g: any) => ({ ...g, role: 'support' })),
+    ];
+  }, [teacher]);
+  const studentsTotal = groups.reduce((s: number, g: any) => s + (Number(g.student_count) || 0), 0);
+
+  const upcoming = useMemo(() => {
+    const t0 = Date.now();
+    return groups
+      .flatMap((g: any) => (g.lessons || []).map((l: any) => ({ ...l, group: g.name, gid: g.id, room: g.room?.name })))
+      .filter((l: any) => new Date(`${String(l.date).slice(0, 10)}T${(l.time || '23:59').slice(0, 5)}`).getTime() >= t0 - 3600_000)
+      .sort((a: any, b: any) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`))
+      .slice(0, 6);
+  }, [groups]);
+
+  const shiftMonth = (d: number) => setYm(({ m, y }) => {
+    const n = m + d;
+    return n < 1 ? { m: 12, y: y - 1 } : n > 12 ? { m: 1, y: y + 1 } : { m: n, y };
+  });
+
+  const copy = (v: string, what: string) => {
+    void navigator.clipboard?.writeText(v);
+    toast.success(`${what} nusxalandi`);
   };
 
-  const getInitials = (f: string, l: string) => `${f.charAt(0)}${l.charAt(0)}`.toUpperCase();
-
-  const handleDelete = async () => {
+  const savePct = async () => {
+    const n = Number(pct.replace(',', '.'));
+    if (!Number.isFinite(n) || n < 0 || n > 100) return toast.error('0 dan 100 gacha foiz kiriting');
+    setPctBusy(true);
     try {
-      setIsDeleting(true);
-      await teachersApi.delete(id);
-      router.push('/teachers');
-    } catch { toast.error('Xatolik'); setShowDeleteModal(false); }
-    finally { setIsDeleting(false); }
+      const c = commission ? await teacherCommissionsApi.update(commission.id, { percentage: n }) : await teacherCommissionsApi.create({ teacher_id: Number(id), percentage: n });
+      setCommission(c);
+      setPctOpen(false);
+      toast.success('Foiz saqlandi');
+      void loadMonth();
+    } catch (e: any) {
+      toast.error(e?.response?.data?.message || 'Saqlab boʻlmadi');
+    } finally {
+      setPctBusy(false);
+    }
   };
 
-  const handleUpdatePassword = async () => {
-    if (!newPassword.trim()) { toast.error('Yangi parol kiriting'); return; }
-    if (newPassword !== confirmPassword) { toast.error('Parollar mos kelmadi'); return; }
+  const savePw = async () => {
+    if (pw.trim().length < 6) return toast.error('Parol kamida 6 belgi boʻlsin');
+    setPwBusy(true);
     try {
-      setIsUpdatingPassword(true);
-      await teachersApi.update(id, { password: newPassword });
+      await teachersApi.update(id, { password: pw.trim() } as any);
+      setTeacher((t: any) => ({ ...t, password: pw.trim() }));
+      setPwOpen(false);
+      setPw('');
       toast.success('Parol yangilandi');
-      setShowPasswordModal(false);
-      setNewPassword('');
-      setConfirmPassword('');
-    } catch { toast.error('Xatolik'); }
-    finally { setIsUpdatingPassword(false); }
+    } catch (e: any) {
+      toast.error(e?.response?.data?.message || 'Saqlab boʻlmadi');
+    } finally {
+      setPwBusy(false);
+    }
   };
 
-  if (loading) return (
-    <Layout><PageLoader /></Layout>
-  );
+  const remove = async () => {
+    setDelBusy(true);
+    try {
+      await teachersApi.delete(id);
+      toast.success('Oʻqituvchi oʻchirildi');
+      router.push('/teachers');
+    } catch (e: any) {
+      toast.error(e?.response?.data?.message || 'Oʻchirib boʻlmadi');
+      setDelBusy(false);
+    }
+  };
 
-  if (!teacher) return (
-    <Layout><div className="p-6">
-      <Button variant="ghost" onClick={() => router.back()} className="text-gray-600 mb-4">
-        <ArrowLeft className="h-4 w-4 mr-2" /> Orqaga
-      </Button>
-      <Alert variant="destructive" className="max-w-lg">
-        <AlertCircle className="h-4 w-4" />
-        <AlertDescription>{fetchError || "O'qituvchi topilmadi"}</AlertDescription>
-      </Alert>
-    </div></Layout>
-  );
+  if (loading)
+    return (
+      <Layout>
+        <PageLoader />
+      </Layout>
+    );
 
-  const mainGroups = teacher.mainGroups || [];
-  const supportGroups = teacher.supportGroups || [];
-  const allGroups = [...mainGroups, ...supportGroups];
-  const totalStudents = allGroups.reduce((s: number, g: any) => s + (g.student_count || 0), 0);
-  const totalRooms = allGroups.filter((g: any) => g.room).length;
+  if (!teacher)
+    return (
+      <Layout>
+        <PageShell>
+          <EmptyState icon={UserRound} title="Oʻqituvchi topilmadi" text="U oʻchirilgan boʻlishi yoki boshqa markazga tegishli boʻlishi mumkin.">
+            <Button variant="outline" size="sm" onClick={() => router.push('/teachers')}>
+              <ArrowLeft /> Roʻyxatga qaytish
+            </Button>
+          </EmptyState>
+        </PageShell>
+      </Layout>
+    );
+
+  const fullName = `${teacher.first_name || ''} ${teacher.last_name || ''}`.trim();
+  const photo = teacher.photo ? (/^https?:/.test(teacher.photo) ? teacher.photo : `${process.env.NEXT_PUBLIC_API_URL}/uploads/teachers/${teacher.photo}`) : null;
+  const branchName = br.multi ? br.nameOf(teacher.branch_id) : null;
+  const monthLabel = `${MONTHS[ym.m - 1]} ${ym.y}`;
+  const percentage = salary?.percentage ?? commission?.percentage ?? null;
+  const workedDays = new Set((visits || []).map((v) => String(v.date || v.check_in).slice(0, 10))).size;
 
   return (
     <Layout>
-      <div className="space-y-5 p-4 md:p-6 w-full">
-        <div className="flex items-center justify-between">
-          <Button variant="ghost" onClick={() => router.back()} className="text-gray-600">
-            <ArrowLeft className="h-4 w-4 mr-2" /> Orqaga
-          </Button>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => setShowPasswordModal(true)} className="border-yellow-300 text-yellow-700">
-              <Key className="h-4 w-4 mr-1" /> Parol
+      <PageShell>
+        {/* Back + actions */}
+        <div className="kit-rise flex items-center justify-between gap-2" style={{ ['--i' as string]: 0 }}>
+          <Link href="/teachers" className="inline-flex items-center gap-1.5 rounded-[10px] px-2 py-1.5 text-[13.5px] font-medium text-[var(--muted-foreground)] transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_6%,transparent)] hover:text-[var(--foreground)]">
+            <ArrowLeft className="size-4" /> Oʻqituvchilar
+          </Link>
+          <div className="flex items-center gap-1.5">
+            <Button variant="outline" size="sm" onClick={() => router.push(`/teachers/${id}/edit`)}>
+              <Edit /> <span className="hidden sm:inline">Tahrirlash</span>
             </Button>
-            <Button variant="outline" size="sm" onClick={() => setShowDeleteModal(true)} className="border-red-200 text-red-600">
-              <Trash2 className="h-4 w-4 mr-1" /> O'chirish
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" aria-label="Boshqa amallar">
+                  <MoreVertical />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-[210px]">
+                <DropdownMenuItem onClick={() => { setPct(percentage != null ? String(percentage) : ''); setPctOpen(true); }}>
+                  <Percent className="mr-2 h-4 w-4" /> Oylik foizini belgilash
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setPwOpen(true)}>
+                  <KeyRound className="mr-2 h-4 w-4" /> Parolni oʻzgartirish
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => router.push(`/teachers/${id}/payments`)}>
+                  <Wallet className="mr-2 h-4 w-4" /> Batafsil toʻlovlar hisoboti
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => setDelOpen(true)} className="text-[var(--bad)] focus:text-[var(--bad)]">
+                  <Trash2 className="mr-2 h-4 w-4" /> Oʻchirish
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
 
-        <Card className="border-0 shadow-md bg-gradient-to-r from-blue-600 to-indigo-700">
-          <CardContent className="p-5">
-            <div className="flex items-center gap-4">
-              <Avatar className="h-16 w-16 border-2 border-white shadow-lg">
-                <AvatarImage src={teacher.photo ? `${process.env.NEXT_PUBLIC_API_URL}/uploads/teachers/${teacher.photo}` : ''} />
-                <AvatarFallback className="bg-blue-200 text-blue-800 text-xl font-bold">
-                  {getInitials(teacher.first_name, teacher.last_name)}
-                </AvatarFallback>
-              </Avatar>
-              <div className="text-white">
-                <h1 className="text-2xl font-bold">{teacher.first_name} {teacher.last_name}</h1>
-                <div className="flex flex-wrap gap-3 mt-1 text-white/80 text-sm">
-                  <span className="flex items-center gap-1"><Hash className="h-3 w-3" /> ID: {teacher.id}</span>
-                  <span className="flex items-center gap-1"><Mail className="h-3 w-3" /> {teacher.gmail}</span>
-                  <span className="flex items-center gap-1"><Phone className="h-3 w-3" /> {formatPhone(teacher.phone_number)}</span>
-                  <Badge className="bg-white/20 text-white border-0">{teacher.teacher_type === 'MAIN_TEACHER' ? 'Asosiy' : 'Yordamchi'}</Badge>
+        {/* Hero */}
+        <section className="kit-rise lg-surface relative mt-3 overflow-hidden rounded-[24px] p-5 md:p-6" style={{ ['--i' as string]: 1 }}>
+          <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 size-72 rounded-full opacity-60 blur-3xl" style={{ background: 'radial-gradient(closest-side, var(--accent-soft), transparent)' }} />
+          <div className="relative flex flex-col gap-5 md:flex-row md:items-center">
+            <div className="flex min-w-0 flex-1 items-center gap-4">
+              <Avatar src={photo} first={teacher.first_name} last={teacher.last_name} seed={teacher.id} size={72} />
+              <div className="min-w-0">
+                <h1 className="truncate text-[24px] font-semibold leading-tight tracking-[-0.022em] md:text-[28px]">{fullName}</h1>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[var(--muted-foreground)]">
+                  <span className="tabular">ID {teacher.id}</span>
+                  {teacher.phone_number && (
+                    <button type="button" onClick={() => copy(teacher.phone_number, 'Telefon')} className="tabular inline-flex items-center gap-1 hover:text-[var(--foreground)]" title="Nusxalash">
+                      <Phone className="size-3.5" /> {formatPhoneUz(teacher.phone_number)}
+                    </button>
+                  )}
+                  {teacher.gmail && (
+                    <span className="inline-flex min-w-0 items-center gap-1">
+                      <Mail className="size-3.5 shrink-0" /> <span className="truncate">{teacher.gmail}</span>
+                    </span>
+                  )}
+                </div>
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  <Chip tone={teacher.teacher_type === 'MAIN_TEACHER' ? 'accent' : 'neutral'} icon={GraduationCap}>
+                    {teacher.teacher_type === 'MAIN_TEACHER' ? 'Asosiy oʻqituvchi' : 'Yordamchi oʻqituvchi'}
+                  </Chip>
+                  {branchName && <Chip icon={Building2}>{branchName}</Chip>}
+                  {percentage != null && <Chip tone="violet" icon={Percent}>{percentage}% oylik</Chip>}
                 </div>
               </div>
             </div>
-          </CardContent>
-        </Card>
+            <div className="flex shrink-0 flex-col gap-2 sm:flex-row md:flex-col md:items-stretch">
+              <div className="rounded-[16px] bg-[color-mix(in_oklab,var(--ok)_10%,transparent)] px-4 py-3">
+                <p className="text-[12px] font-medium text-[var(--muted-foreground)]">{monthLabel} oyligi</p>
+                <p className="tabular mt-1 text-[24px] font-semibold leading-none tracking-[-0.02em] text-[var(--foreground)]">
+                  {salary === undefined ? <Loader2 className="size-5 animate-spin text-[var(--faint)]" /> : som(salary?.salary || 0)}
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="bg-blue-50 rounded-xl p-3">
-            <p className="text-xs text-blue-600 font-medium">Guruhlar</p>
-            <p className="text-xl font-bold text-gray-900">{allGroups.length}</p>
-          </div>
-          <div className="bg-green-50 rounded-xl p-3">
-            <p className="text-xs text-green-600 font-medium">O'quvchilar</p>
-            <p className="text-xl font-bold text-gray-900">{totalStudents}</p>
-          </div>
-          <div className="bg-purple-50 rounded-xl p-3">
-            <p className="text-xs text-purple-600 font-medium">Xonalar</p>
-            <p className="text-xl font-bold text-gray-900">{totalRooms}</p>
-          </div>
-          <div className="bg-amber-50 rounded-xl p-3">
-            <p className="text-xs text-amber-600 font-medium">Asosiy/Yordamchi</p>
-            <p className="text-xl font-bold text-gray-900">{mainGroups.length}/{supportGroups.length}</p>
-          </div>
+        <div className="mt-3">
+          <Stats
+            items={[
+              { label: 'Guruhlar', value: groups.length, icon: BookOpen, tone: 'accent', hint: `${(teacher.mainGroups || []).length} asosiy` },
+              { label: 'Oʻquvchilar', value: studentsTotal, icon: Users, tone: 'teal' },
+              { label: 'Tushgan toʻlov', value: salary ? formatSum(salary.groups.reduce((t, g: any) => t + (Number(g.paid_total) || 0), 0)) : '—', icon: Wallet, tone: 'ok', hint: salary ? `${salary.paid_students}/${salary.total_students} toʻlagan` : undefined },
+              { label: 'Markazga kelgan', value: visits ? workedDays : '—', icon: CalendarCheck, tone: 'violet', hint: 'kun' },
+            ]}
+          />
         </div>
 
-        <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="bg-white border border-gray-200 p-1 rounded-lg">
-            <TabsTrigger value="overview" className="data-[state=active]:bg-blue-600 data-[state=active]:text-white text-xs"><User className="h-3.5 w-3.5 mr-1" /> Umumiy</TabsTrigger>
-            <TabsTrigger value="groups" className="data-[state=active]:bg-blue-600 data-[state=active]:text-white text-xs"><BookOpen className="h-3.5 w-3.5 mr-1" /> Guruhlar ({allGroups.length})</TabsTrigger>
-          </TabsList>
+        {/* Tabs */}
+        <div className="kit-rise mt-4" style={{ ['--i' as string]: 2 }}>
+          <Segmented<Tab>
+            id="teacher-tabs"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'overview', label: 'Umumiy' },
+              { value: 'salary', label: 'Oylik va toʻlovlar' },
+              { value: 'attendance', label: 'Davomat', count: visits?.length },
+              { value: 'groups', label: 'Guruhlar', count: groups.length },
+            ]}
+          />
+        </div>
 
-          <TabsContent value="overview" className="space-y-4 mt-4">
-            <Card className="border-0 shadow-sm">
-              <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><User className="h-4 w-4 text-blue-600" /> Shaxsiy ma'lumotlar</CardTitle></CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div><p className="text-xs text-gray-500">Ism</p><p className="font-medium text-gray-900">{teacher.first_name}</p></div>
-                  <div><p className="text-xs text-gray-500">Familiya</p><p className="font-medium text-gray-900">{teacher.last_name}</p></div>
-                  <div><p className="text-xs text-gray-500">Email</p><p className="font-medium text-gray-900 flex items-center gap-1"><Mail className="h-3 w-3 text-gray-400" />{teacher.gmail}</p></div>
-                  <div><p className="text-xs text-gray-500">Telefon</p><p className="font-medium text-gray-900 flex items-center gap-1"><Phone className="h-3 w-3 text-gray-400" />{formatPhone(teacher.phone_number)}</p></div>
-                  <div><p className="text-xs text-gray-500">Parol</p><p className="font-medium text-gray-900 font-mono text-xs break-all">{teacher.password || "—"}</p></div>
-                  <div><p className="text-xs text-gray-500">Rol</p><Badge className="bg-blue-100 text-blue-700">{teacher.teacher_type === 'MAIN_TEACHER' ? 'Asosiy o\'qituvchi' : 'Yordamchi o\'qituvchi'}</Badge></div>
-                </div>
-              </CardContent>
-            </Card>
+        {(tab === 'salary' || tab === 'attendance') && (
+          <div className="mt-3 flex items-center gap-1.5">
+            <Button variant="outline" size="icon" aria-label="Oldingi oy" onClick={() => shiftMonth(-1)}><ChevronLeft /></Button>
+            <span className="tabular min-w-[132px] text-center text-[14px] font-semibold">{monthLabel}</span>
+            <Button variant="outline" size="icon" aria-label="Keyingi oy" onClick={() => shiftMonth(1)}><ChevronRight /></Button>
+          </div>
+        )}
 
-            {allGroups.length > 0 && (
-              <Card className="border-0 shadow-sm">
-                <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><BookOpen className="h-4 w-4 text-indigo-600" /> Guruhlar bo'yicha ma'lumot</CardTitle></CardHeader>
-                <CardContent>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b bg-gray-50">
-                          <th className="text-left p-2 text-gray-600">Guruh</th>
-                          <th className="text-left p-2 text-gray-600">Rol</th>
-                          <th className="text-left p-2 text-gray-600">Xona</th>
-                          <th className="text-center p-2 text-gray-600">Yosh./Band/Bo'sh</th>
-                          <th className="text-center p-2 text-gray-600">O'quvchi narxi</th>
-                          <th className="text-left p-2 text-gray-600">Dars vaqti</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {allGroups.map((g: any) => {
-                          const nextLesson = g.lessons?.filter((l: any) => new Date(l.date) > new Date()).sort((a: any, b: any) => new Date(a.date).getTime() - new Date(b.date).getTime())[0];
-                          return (
-                          <tr key={g.id} className="border-b hover:bg-gray-50">
-                            <td className="p-2 font-medium">
-                              <Link href={`/groups/${g.id}`} className="text-blue-600 hover:underline">{g.name}</Link>
-                            </td>
-                            <td className="p-2">
-                              {g.room ? <span className="flex items-center gap-1"><DoorOpen className="h-3 w-3 text-gray-400" />{g.room.name}</span> : <span className="text-gray-400">-</span>}
-                            </td>
-                            <td className="p-2 text-center">
-                              {g.room ? (
-                                <span className="text-xs font-medium">{g.student_count || 0}/{g.room.occupied_seats || 0}/{g.room.capacity - (g.room.occupied_seats || 0)}</span>
-                              ) : (
-                                <span className="text-xs">{g.student_count || 0}/-/-</span>
-                              )}
-                            </td>
-                            <td className="p-2 text-center text-xs font-medium">{g.kp ? `${Number(g.kp).toLocaleString()} so'm` : '-'}</td>
-                            <td className="p-2 text-xs text-gray-500">{nextLesson ? `${formatLessonDateFull(nextLesson.date)} ${nextLesson.time?.slice(0,5)}` : '-'}</td>
-                          </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+        <div className="mt-3">
+          {tab === 'overview' && (
+            <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              <Panel index={3}>
+                <PanelBar><PanelTitle title="Maʼlumotlar" /></PanelBar>
+                <dl className="divide-y divide-[var(--border)]">
+                  <InfoRow label="Ism familiya">{fullName}</InfoRow>
+                  <InfoRow label="Telefon (login)"><span className="tabular">{formatPhoneUz(teacher.phone_number) || '—'}</span></InfoRow>
+                  <InfoRow label="Email">{teacher.gmail || '—'}</InfoRow>
+                  <InfoRow label="Parol">
+                    {teacher.password ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="font-mono text-[13px]">{pwShow ? teacher.password : '••••••••'}</span>
+                        <button type="button" aria-label={pwShow ? 'Yashirish' : 'Koʻrsatish'} onClick={() => setPwShow((v) => !v)} className="text-[var(--faint)] hover:text-[var(--foreground)]">
+                          {pwShow ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                        </button>
+                        <button type="button" aria-label="Nusxalash" onClick={() => copy(teacher.password, 'Parol')} className="text-[var(--faint)] hover:text-[var(--foreground)]"><Copy className="size-4" /></button>
+                      </span>
+                    ) : '—'}
+                  </InfoRow>
+                  <InfoRow label="Lavozim">{teacher.teacher_type === 'MAIN_TEACHER' ? 'Asosiy oʻqituvchi' : 'Yordamchi oʻqituvchi'}</InfoRow>
+                  {branchName && <InfoRow label="Filial">{branchName}</InfoRow>}
+                  <InfoRow label="Oylik foizi">
+                    <button type="button" onClick={() => { setPct(percentage != null ? String(percentage) : ''); setPctOpen(true); }} className="font-semibold text-[var(--accent)] hover:underline">
+                      {percentage != null ? `${percentage}%` : 'Belgilash'}
+                    </button>
+                  </InfoRow>
+                </dl>
+              </Panel>
+
+              <Panel index={4}>
+                <PanelBar><PanelTitle title="Yaqin darslar" meta={upcoming.length ? `${upcoming.length} ta` : undefined} /></PanelBar>
+                {upcoming.length === 0 ? (
+                  <p className="px-5 py-10 text-center text-[13.5px] text-[var(--muted-foreground)]">Rejalashtirilgan dars yoʻq</p>
+                ) : (
+                  <ul className="divide-y divide-[var(--border)]">
+                    {upcoming.map((l: any) => {
+                      const d = new Date(String(l.date).slice(0, 10));
+                      return (
+                        <li key={`${l.gid}-${l.id}`}>
+                          <Link href={`/groups/${l.gid}`} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_3%,transparent)]">
+                            <span className="grid w-12 shrink-0 place-items-center rounded-[12px] bg-[color-mix(in_oklab,var(--accent)_10%,transparent)] py-1.5 text-center leading-tight">
+                              <span className="text-[11px] font-medium text-[var(--accent)]">{WEEKDAY[d.getDay()]}</span>
+                              <span className="tabular text-[17px] font-semibold">{d.getDate()}</span>
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate font-medium">{l.group}</span>
+                              <span className="block truncate text-[12.5px] text-[var(--muted-foreground)]">
+                                {MONTHS[d.getMonth()]} · {(l.time || '').slice(0, 5)}{l.room ? ` · ${l.room}` : ''}
+                              </span>
+                            </span>
+                            <Clock className="size-4 shrink-0 text-[var(--faint)]" />
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </Panel>
+            </div>
+          )}
+
+          {tab === 'salary' && (
+            <div className="space-y-3">
+              {salary === undefined ? (
+                <Panel><PageLoader inline /></Panel>
+              ) : !salary || salary.groups.length === 0 ? (
+                <Panel>
+                  <EmptyState icon={Wallet} title="Bu oy uchun hisob yoʻq" text="Oʻqituvchining guruhida oʻquvchi yoki bu oyda dars boʻlmagan." />
+                </Panel>
+              ) : (
+                <>
+                  <Panel index={3}>
+                    <div className="grid gap-px bg-[var(--border)] sm:grid-cols-3">
+                      <Sum label="Oʻquvchilar toʻlagan" value={som(salary.groups.reduce((s, g: any) => s + (Number(g.paid_total) || 0), 0))} />
+                      <Sum label="Davomat boʻyicha hisobga olingan" value={som(salary.total_payments)} hint="kelgan darslar ulushi" />
+                      <Sum label={`Oylik · ${salary.percentage}%`} value={som(salary.salary)} strong />
+                    </div>
+                    <p className="border-t border-[var(--border)] px-4 py-2.5 text-[12.5px] text-[var(--muted-foreground)]">
+                      Har bir oʻquvchining toʻlovi oyda kelgan darslari ulushida hisobga olinadi: masalan, 12 darsdan 9 tasiga kelgan boʻlsa, toʻlovining 9/12 qismi.
+                    </p>
+                  </Panel>
+
+                  {salary.groups.map((g: any, gi) => {
+                    const open = openGroup === g.group_id || salary.groups.length === 1;
+                    return (
+                      <Panel key={g.group_id} index={4 + gi}>
+                        <button type="button" onClick={() => setOpenGroup(open && salary.groups.length > 1 ? null : g.group_id)} className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3.5 text-left transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_3%,transparent)]">
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[15px] font-semibold">{g.group_name}</span>
+                            <span className="block text-[12.5px] text-[var(--muted-foreground)]">
+                              {g.lessons ?? '—'} dars · {g.paid_students}/{g.total_students} toʻlagan · narx {formatSum(g.monthly_price)}
+                            </span>
+                          </span>
+                          <span className="text-right">
+                            <span className="tabular block text-[15px] font-semibold">{som(Math.round((Number(g.total) || 0) * (salary.percentage / 100)))}</span>
+                            <span className="block text-[12px] text-[var(--faint)]">ustozga</span>
+                          </span>
+                          <ChevronRight className={cn('size-4 text-[var(--faint)] transition-transform', open && 'rotate-90')} />
+                        </button>
+                        {open && (
+                          <div className="overflow-x-auto border-t border-[var(--border)]">
+                            <table className="w-full min-w-[560px] text-[13.5px]">
+                              <thead>
+                                <tr className="text-left text-[12px] text-[var(--muted-foreground)]">
+                                  <th className="px-4 py-2 font-medium">Oʻquvchi</th>
+                                  <th className="px-3 py-2 text-center font-medium">Davomat</th>
+                                  <th className="px-3 py-2 text-right font-medium">Toʻlagan</th>
+                                  <th className="px-3 py-2 text-right font-medium">Hisobga olingan</th>
+                                  <th className="px-4 py-2 text-right font-medium">Ustozga</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-[var(--border)]">
+                                {g.students.map((st: any) => {
+                                  const ratio = st.lessons ? Math.round(((st.attended || 0) / st.lessons) * 100) : 0;
+                                  return (
+                                    <tr key={st.id}>
+                                      <td className="px-4 py-2.5">
+                                        <Link href={`/students/${st.id}`} className="font-medium hover:text-[var(--accent)]">{st.first_name} {st.last_name}</Link>
+                                      </td>
+                                      <td className="px-3 py-2.5">
+                                        <div className="mx-auto flex w-[110px] items-center gap-2">
+                                          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--foreground)_8%,transparent)]">
+                                            <span className="block h-full rounded-full bg-[var(--ok)]" style={{ width: `${Math.min(100, ratio)}%` }} />
+                                          </span>
+                                          <span className="tabular w-[42px] text-right text-[12.5px] text-[var(--muted-foreground)]">{st.attended ?? 0}/{st.lessons ?? 0}</span>
+                                        </div>
+                                      </td>
+                                      <td className="tabular px-3 py-2.5 text-right">
+                                        {st.paid_amount ? formatSum(st.paid_amount) : <span className="text-[var(--bad)]">toʻlamagan</span>}
+                                      </td>
+                                      <td className="tabular px-3 py-2.5 text-right text-[var(--muted-foreground)]">{formatSum(st.counted || 0)}</td>
+                                      <td className="tabular px-4 py-2.5 text-right font-semibold">{formatSum(st.share || 0)}</td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </Panel>
+                    );
+                  })}
+                  <div className="flex justify-end">
+                    <Button variant="outline" size="sm" onClick={() => router.push(`/teachers/${id}/payments`)}>
+                      <Wallet /> Batafsil toʻlovlar hisoboti
+                    </Button>
                   </div>
-                </CardContent>
-              </Card>
-            )}
-          </TabsContent>
+                </>
+              )}
+            </div>
+          )}
 
-          <TabsContent value="groups" className="space-y-4 mt-4">
-            {mainGroups.length > 0 && (
-              <div>
-                <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
-                  <GraduationCap className="h-4 w-4 text-blue-600" /> Asosiy guruhlar ({mainGroups.length})
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {mainGroups.map((g: any) => (
-                    <Card key={g.id} className="border-0 shadow-sm">
-                      <CardContent className="p-4">
-                        <div className="flex items-start justify-between">
-                          <div>
-                            <Link href={`/groups/${g.id}`} className="font-semibold text-gray-900 hover:text-blue-600">{g.name}</Link>
-                            {g.level && <p className="text-xs text-gray-500">{g.level.name} - {g.level.title}</p>}
-                          </div>
-                          <Badge className="bg-blue-100 text-blue-700">Asosiy</Badge>
+          {tab === 'attendance' && (
+            <Panel index={3}>
+              <PanelBar><PanelTitle title="Markazga kelib-ketish" meta={visits ? `${workedDays} kun` : undefined} /></PanelBar>
+              {visits === null ? (
+                <PageLoader inline />
+              ) : visits.length === 0 ? (
+                <p className="px-5 py-12 text-center text-[13.5px] text-[var(--muted-foreground)]">Bu oyda kelib-ketish belgilanmagan</p>
+              ) : (
+                <ul className="divide-y divide-[var(--border)]">
+                  {[...visits].sort((a, b) => String(b.check_in).localeCompare(String(a.check_in))).map((v) => {
+                    const d = new Date(v.check_in);
+                    const mins = v.check_out ? Math.round((new Date(v.check_out).getTime() - d.getTime()) / 60000) : null;
+                    return (
+                      <li key={v.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                        <span className="grid w-12 shrink-0 place-items-center rounded-[12px] bg-[color-mix(in_oklab,var(--violet)_10%,transparent)] py-1.5 text-center leading-tight">
+                          <span className="text-[11px] font-medium text-[var(--violet)]">{WEEKDAY[d.getDay()]}</span>
+                          <span className="tabular text-[17px] font-semibold">{d.getDate()}</span>
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="tabular block font-medium">{hhmm(v.check_in)} – {v.check_out ? hhmm(v.check_out) : '…'}</span>
+                          <span className="block text-[12.5px] text-[var(--muted-foreground)]">
+                            {mins != null ? `${Math.floor(mins / 60)} soat ${mins % 60} daqiqa` : 'Hali chiqmagan'}
+                          </span>
+                        </span>
+                        <Chip tone={v.status === 'checked_out' ? 'ok' : 'warn'} dot>{v.status === 'checked_out' ? 'Ketdi' : 'Markazda'}</Chip>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </Panel>
+          )}
+
+          {tab === 'groups' && (
+            groups.length === 0 ? (
+              <Panel><EmptyState icon={BookOpen} title="Guruh biriktirilmagan" text="Oʻqituvchini guruh sahifasidan biriktirish mumkin." /></Panel>
+            ) : (
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {groups.map((g: any, i: number) => {
+                  const cap = Number(g.room?.capacity) || 0;
+                  const count = Number(g.student_count) || 0;
+                  return (
+                    <Link key={`${g.role}-${g.id}`} href={`/groups/${g.id}`} className="kit-rise lg-surface group block rounded-[20px] p-4 transition-[transform,box-shadow] duration-200 hover:-translate-y-px hover:shadow-[0_12px_28px_-18px_rgb(15_23_42/0.35)]" style={{ ['--i' as string]: 3 + i }}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-[15px] font-semibold group-hover:text-[var(--accent)]">{g.name}</p>
+                          {g.level && <p className="truncate text-[12.5px] text-[var(--muted-foreground)]">{g.level.name}{g.level.title ? ` · ${g.level.title}` : ''}</p>}
                         </div>
-                        <div className="mt-3 space-y-2 text-xs text-gray-600">
-                          <div className="flex items-center gap-1"><Users className="h-3 w-3" /> {g.student_count || 0} o'quvchi</div>
-                          <div className="flex items-center gap-1"><Wallet className="h-3 w-3" /> O'quvchi narxi: {g.kp ? `${Number(g.kp).toLocaleString()} so'm` : '-'}</div>
-                          {g.room && (
-                            <div className="flex flex-col gap-1 p-2 bg-gray-50 rounded">
-                              <span className="flex items-center gap-1"><DoorOpen className="h-3 w-3" /> Xona: {g.room.name}</span>
-                              <span className="flex items-center gap-1"><MapPin className="h-3 w-3" /> Sig'imi: {g.room.capacity} o'rin</span>
-                              <span className="flex items-center gap-1 text-amber-600">Band: {g.room.occupied_seats || g.student_count || 0} o'rin</span>
-                              <span className="flex items-center gap-1 text-green-600">Bo'sh: {(g.room.capacity - (g.room.occupied_seats || g.student_count || 0))} o'rin</span>
-                            </div>
-                          )}
-                          {g.lessons && g.lessons.length > 0 && (
-                            <div>
-                              <p className="font-medium text-gray-700 mb-1">Darslar:</p>
-                              {g.lessons.slice(0, 3).map((l: any) => (
-                                <div key={l.id} className="flex items-center gap-2 text-gray-500">
-                                  <Clock className="h-3 w-3" />
-                                  <span>{formatLessonDate(l.date)} {l.time?.slice(0,5)}</span>
-                                  <Badge className="text-[10px] px-1 py-0">{l.parity === 'odd' ? 'Toq' : l.parity === 'everyday' ? 'Har kuni' : 'Juft'}</Badge>
-                                </div>
-                              ))}
-                              {g.lessons.length > 3 && <p className="text-gray-400 text-[10px] mt-1">+ {g.lessons.length - 3} ta dars</p>}
-                            </div>
-                          )}
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
+                        <Chip tone={g.role === 'main' ? 'accent' : 'neutral'}>{g.role === 'main' ? 'Asosiy' : 'Yordamchi'}</Chip>
+                      </div>
+                      <div className="mt-4 grid grid-cols-2 gap-2 text-[13px]">
+                        <Mini icon={Users} label="Oʻquvchi">{count}{cap ? <span className="text-[var(--faint)]"> / {cap}</span> : null}</Mini>
+                        <Mini icon={Wallet} label="Narx">{g.kp ? formatSum(g.kp) : '—'}</Mini>
+                        <Mini icon={DoorOpen} label="Xona">{g.room?.name || '—'}</Mini>
+                        <Mini icon={Clock} label="Jadval">{g.lessons?.[0] ? `${PARITY[g.lessons[0].parity] || ''} ${(g.lessons[0].time || '').slice(0, 5)}`.trim() : '—'}</Mini>
+                      </div>
+                      {cap > 0 && (
+                        <span className="mt-3 block h-1.5 overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--foreground)_8%,transparent)]">
+                          <span className="block h-full rounded-full bg-[var(--accent)]" style={{ width: `${Math.min(100, (count / cap) * 100)}%` }} />
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
               </div>
-            )}
-
-            {supportGroups.length > 0 && (
-              <div>
-                <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
-                  <Users className="h-4 w-4 text-gray-600" /> Yordamchi guruhlar ({supportGroups.length})
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {supportGroups.map((g: any) => (
-                    <Card key={g.id} className="border-0 shadow-sm">
-                      <CardContent className="p-4">
-                        <div className="flex items-start justify-between">
-                          <div>
-                            <Link href={`/groups/${g.id}`} className="font-semibold text-gray-900 hover:text-blue-600">{g.name}</Link>
-                            {g.level && <p className="text-xs text-gray-500">{g.level.name} - {g.level.title}</p>}
-                          </div>
-                          <Badge className="bg-gray-100 text-gray-700">Yordamchi</Badge>
-                        </div>
-                        <div className="mt-3 space-y-2 text-xs text-gray-600">
-                          <div className="flex items-center gap-1"><Users className="h-3 w-3" /> {g.student_count || 0} o'quvchi</div>
-                          <div className="flex items-center gap-1"><Wallet className="h-3 w-3" /> O'quvchi narxi: {g.kp ? `${Number(g.kp).toLocaleString()} so'm` : '-'}</div>
-                          {g.room && (
-                            <div className="flex flex-col gap-1 p-2 bg-gray-50 rounded">
-                              <span className="flex items-center gap-1"><DoorOpen className="h-3 w-3" /> Xona: {g.room.name}</span>
-                              <span className="flex items-center gap-1"><MapPin className="h-3 w-3" /> Sig'imi: {g.room.capacity} o'rin</span>
-                              <span className="flex items-center gap-1 text-amber-600">Band: {g.room.occupied_seats || g.student_count || 0} o'rin</span>
-                              <span className="flex items-center gap-1 text-green-600">Bo'sh: {(g.room.capacity - (g.room.occupied_seats || g.student_count || 0))} o'rin</span>
-                            </div>
-                          )}
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {allGroups.length === 0 && (
-              <div className="text-center py-12 text-gray-500">
-                <BookOpen className="h-12 w-12 mx-auto text-gray-300 mb-3" />
-                <p>O'qituvchi hech qanday guruhga biriktirilmagan</p>
-              </div>
-            )}
-          </TabsContent>
-        </Tabs>
-
-        <div className="flex gap-2">
-          <Button variant="outline" asChild className="border-emerald-300 text-emerald-700 hover:bg-emerald-50">
-            <Link href={`/teachers/${id}/payments`}><Wallet className="h-4 w-4 mr-2" /> To'lovlar hisoboti</Link>
-          </Button>
-          <Button variant="outline" asChild className="border-blue-200 text-blue-600">
-            <Link href={`/teachers/${id}/edit`}><Edit className="h-4 w-4 mr-2" /> Tahrirlash</Link>
-          </Button>
+            )
+          )}
         </div>
-      </div>
+      </PageShell>
 
-      <Dialog open={showDeleteModal} onOpenChange={setShowDeleteModal}>
-        <DialogContent className="bg-white max-w-md">
-          <DialogHeader><DialogTitle>O'qituvchini o'chirish</DialogTitle>
-          <DialogDescription><span className="font-semibold text-red-600">{teacher.first_name} {teacher.last_name}</span> ni o'chirasizmi?</DialogDescription></DialogHeader>
+      {/* Salary percentage */}
+      <Dialog open={pctOpen} onOpenChange={setPctOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Oylik foizi</DialogTitle>
+            <DialogDescription>Oʻquvchilar toʻlovining (davomat ulushida) necha foizi {fullName}ga oylik boʻladi.</DialogDescription>
+          </DialogHeader>
+          <div className="relative">
+            <Input autoFocus inputMode="decimal" value={pct} onChange={(e) => setPct(e.target.value.replace(/[^\d.,]/g, '').slice(0, 5))} placeholder="Masalan, 40" className="tabular pr-9 text-[16px]" onKeyDown={(e) => e.key === 'Enter' && savePct()} />
+            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--faint)]">%</span>
+          </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShowDeleteModal(false)}>Bekor qilish</Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={isDeleting}>
-              {isDeleting ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> O'chirilmoqda...</> : 'O\'chirish'}
-            </Button>
+            <Button variant="outline" onClick={() => setPctOpen(false)}>Bekor qilish</Button>
+            <Button onClick={savePct} disabled={pctBusy}>{pctBusy && <Loader2 className="animate-spin" />} Saqlash</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={showPasswordModal} onOpenChange={setShowPasswordModal}>
-        <DialogContent className="bg-white max-w-md">
-          <DialogHeader><DialogTitle>Parolni o'zgartirish</DialogTitle>
-          <DialogDescription>{teacher.first_name} {teacher.last_name} uchun yangi parol</DialogDescription></DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label>Yangi parol</Label>
-              <div className="relative">
-                <Input type={showPassword ? 'text' : 'password'} value={newPassword} onChange={e => setNewPassword(e.target.value)} className="pr-10" />
-                <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label>Parolni tasdiqlang</Label>
-              <div className="relative">
-                <Input type={showConfirmPassword ? 'text' : 'password'} value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} className="pr-10" />
-                <button type="button" onClick={() => setShowConfirmPassword(!showConfirmPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">
-                  {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
+      {/* Password */}
+      <Dialog open={pwOpen} onOpenChange={(o) => { setPwOpen(o); if (!o) setPw(''); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Yangi parol</DialogTitle>
+            <DialogDescription>{fullName} ilovaga shu parol bilan kiradi.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="t-pw">Parol</Label>
+            <Input id="t-pw" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Kamida 6 belgi" onKeyDown={(e) => e.key === 'Enter' && savePw()} />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => { setShowPasswordModal(false); setNewPassword(''); setConfirmPassword(''); }}>Bekor qilish</Button>
-            <Button onClick={handleUpdatePassword} disabled={isUpdatingPassword} className="bg-blue-600">
-              {isUpdatingPassword ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Saqlanmoqda...</> : 'Saqlash'}
-            </Button>
+            <Button variant="outline" onClick={() => setPwOpen(false)}>Bekor qilish</Button>
+            <Button onClick={savePw} disabled={pwBusy}>{pwBusy && <Loader2 className="animate-spin" />} Saqlash</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete */}
+      <Dialog open={delOpen} onOpenChange={setDelOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Oʻqituvchini oʻchirasizmi?</DialogTitle>
+            <DialogDescription>{fullName} tizimdan oʻchiriladi. Uning guruhlari oʻqituvchisiz qoladi.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDelOpen(false)}>Bekor qilish</Button>
+            <Button variant="destructive" onClick={remove} disabled={delBusy}>{delBusy ? <Loader2 className="animate-spin" /> : <Trash2 />} Oʻchirish</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
     </Layout>
+  );
+}
+
+function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-4 px-4 py-3">
+      <dt className="shrink-0 text-[13px] text-[var(--muted-foreground)]">{label}</dt>
+      <dd className="min-w-0 truncate text-right text-[14px] font-medium">{children}</dd>
+    </div>
+  );
+}
+
+function Sum({ label, value, hint, strong }: { label: string; value: React.ReactNode; hint?: string; strong?: boolean }) {
+  return (
+    <div className={cn('bg-[var(--card)] px-4 py-3.5', strong && 'bg-[color-mix(in_oklab,var(--ok)_8%,var(--card))]')}>
+      <p className="text-[12.5px] font-medium text-[var(--muted-foreground)]">{label}</p>
+      <p className={cn('tabular mt-1.5 text-[20px] font-semibold leading-none tracking-[-0.02em]', strong && 'text-[var(--ok)]')}>{value}</p>
+      {hint && <p className="mt-1 text-[11.5px] text-[var(--faint)]">{hint}</p>}
+    </div>
+  );
+}
+
+function Mini({ icon: Icon, label, children }: { icon: React.ComponentType<{ className?: string }>; label: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0 rounded-[12px] bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)] px-3 py-2">
+      <p className="flex items-center gap-1 text-[11.5px] text-[var(--muted-foreground)]"><Icon className="size-3" /> {label}</p>
+      <p className="tabular mt-0.5 truncate font-medium">{children}</p>
+    </div>
   );
 }

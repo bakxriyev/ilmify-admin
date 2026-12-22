@@ -49,7 +49,10 @@ api.interceptors.request.use(
           if (teacherData.center_id) config.headers['x-center-id'] = teacherData.center_id;
         } catch {}
         // Branch (filial) the admin is looking at; none = the whole center.
-        const branch = branchHeader();
+        // A record's own page (student, group, teacher, parent, room) shows it whichever
+        // branch is selected: those pages read the record across the whole center.
+        const detail = /^\/(students|groups|teachers|parents|rooms)\/\d+(\/|$)/.test(window.location.pathname);
+        const branch = detail ? null : branchHeader();
         if (branch && config.headers['x-branch-id'] === undefined) config.headers['x-branch-id'] = branch;
       }
     }

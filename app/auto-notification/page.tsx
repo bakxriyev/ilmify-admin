@@ -187,15 +187,15 @@ export default function AutoNotificationPage() {
 
       <Tabs defaultValue="settings" className="space-y-6">
         <TabsList className="bg-gray-100 p-1 rounded-xl">
-          <TabsTrigger value="settings" className="rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm">
+          <TabsTrigger value="settings" className="rounded-lg">
             <Settings className="h-4 w-4 mr-2" />
             Sozlamalar
           </TabsTrigger>
-          <TabsTrigger value="reports" className="rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm">
+          <TabsTrigger value="reports" className="rounded-lg">
             <BarChart3 className="h-4 w-4 mr-2" />
             Hisobot
           </TabsTrigger>
-          <TabsTrigger value="logs" className="rounded-lg data-[state=active]:bg-white data-[state=active]:shadow-sm">
+          <TabsTrigger value="logs" className="rounded-lg">
             <MessageSquare className="h-4 w-4 mr-2" />
             Xabarlar
           </TabsTrigger>

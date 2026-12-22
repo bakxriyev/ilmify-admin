@@ -303,13 +303,13 @@ export default function PrinterManagementPage() {
         {/* Main Tabs: Agents | Jobs | Logs */}
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="bg-gray-100 p-1 rounded-lg w-full sm:w-auto">
-            <TabsTrigger value="agents" className="text-xs data-[state=active]:bg-white rounded-md gap-1.5">
+            <TabsTrigger value="agents" className="text-xs rounded-md gap-1.5">
               <MonitorIcon className="h-3.5 w-3.5" /> Agentlar
             </TabsTrigger>
-            <TabsTrigger value="jobs" className="text-xs data-[state=active]:bg-white rounded-md gap-1.5">
+            <TabsTrigger value="jobs" className="text-xs rounded-md gap-1.5">
               <List className="h-3.5 w-3.5" /> Print navbati
             </TabsTrigger>
-            <TabsTrigger value="logs" className="text-xs data-[state=active]:bg-white rounded-md gap-1.5">
+            <TabsTrigger value="logs" className="text-xs rounded-md gap-1.5">
               <Activity className="h-3.5 w-3.5" /> Loglar
             </TabsTrigger>
           </TabsList>

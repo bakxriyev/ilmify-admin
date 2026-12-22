@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { MockNav } from '@/components/mock/MockNav';
 import { StatusPill } from '@/components/mock/bits';
 import { SessionDialog } from '@/components/mock/SessionDialog';
+import { MockAccessPanel } from '@/components/mock/MockAccessPanel';
 import { MONTHS_SHORT, mockApi, tashkent, when, type MockSession } from '@/services/mockApi';
 import { apiError, som } from '@/services/superApi';
 import { cn } from '@/lib/utils';
@@ -33,6 +34,8 @@ export default function MockSessionsPage() {
         <MockNav title="Mock kunlari">
           <Button onClick={() => setCreate(true)}><CalendarPlus /> Mock kuni qo‘shish</Button>
         </MockNav>
+
+        <MockAccessPanel rows={rows} />
 
         {!rows ? (
           <div className="space-y-2.5">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-20 rounded-[20px]" />)}</div>

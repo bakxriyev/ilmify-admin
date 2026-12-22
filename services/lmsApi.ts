@@ -161,11 +161,26 @@ export interface CoinOrder {
   image?: string | null;
   student?: { id: number; first_name: string; last_name: string; phone_number: string };
 }
+/** A product as multipart form data (the picture goes as a file). */
+function productForm(p: Partial<import('./superApi').ProductInput>) {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(p)) {
+    if (v === undefined || v === null) continue;
+    if (k === 'image') f.append('image', v as File);
+    else f.append(k, String(v));
+  }
+  return f;
+}
 export const coinsApi = {
   orders: (status?: CoinOrder['status']) => d<CoinOrder[]>(api.get('/coins/admin/orders', { params: status ? { status } : {} })),
   deliver: (id: number) => d<CoinOrder>(api.post(`/coins/admin/orders/${id}/deliver`)),
   cancel: (id: number, reason: string) => d<CoinOrder>(api.post(`/coins/admin/orders/${id}/cancel`, { reason })),
   products: () => d<import('./superApi').MarketProduct[]>(api.get('/coins/admin/products')),
+  createProduct: (p: import('./superApi').ProductInput) =>
+    d<import('./superApi').MarketProduct>(api.post('/coins/admin/products', productForm(p), { headers: { 'Content-Type': 'multipart/form-data' } })),
+  updateProduct: (id: number, p: Partial<import('./superApi').ProductInput>) =>
+    d<import('./superApi').MarketProduct>(api.patch(`/coins/admin/products/${id}`, productForm(p), { headers: { 'Content-Type': 'multipart/form-data' } })),
+  deleteProduct: (id: number) => d<{ deleted: boolean; hidden?: boolean }>(api.delete(`/coins/admin/products/${id}`)),
   grant: (student_id: number, amount: number, reason: string) => d<{ balance: number }>(api.post('/coins/grant', { student_id, amount, reason })),
   leaderboard: (scope: 'branch' | 'group', groupId?: number) =>
     d<{ rank: number; student_id: number; name: string; image: string | null; coins: number }[]>(api.get('/coins/leaderboard', { params: { scope, group_id: groupId } })),

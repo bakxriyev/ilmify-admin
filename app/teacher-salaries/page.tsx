@@ -400,7 +400,9 @@ export default function TeacherSalariesPage() {
                                                   <th className="text-left py-2 px-3 font-semibold text-gray-500">Student</th>
                                                   <th className="text-left py-2 px-3 font-semibold text-gray-500">Telefon</th>
                                                   <th className="text-center py-2 px-3 font-semibold text-gray-500">Holat</th>
-                                                  <th className="text-right py-2 px-4 font-semibold text-gray-500">To'lov</th>
+                                                  <th className="text-center py-2 px-3 font-semibold text-gray-500">Davomat</th>
+                                                  <th className="text-right py-2 px-3 font-semibold text-gray-500">To'lov</th>
+                                                  <th className="text-right py-2 px-4 font-semibold text-gray-500">Ustozga</th>
                                                 </tr>
                                               </thead>
                                               <tbody>
@@ -424,12 +426,18 @@ export default function TeacherSalariesPage() {
                                                         </span>
                                                       )}
                                                     </td>
-                                                    <td className="py-2 px-4 text-right font-medium">
-                                                      {s.paid ? (
-                                                        <span className="text-green-700">{formatSum(g.expected / g.total_students)} so'm</span>
+                                                    <td className="py-2 px-3 text-center tabular-nums text-gray-600" title="Kelgan darslar / oydagi darslar">
+                                                      {s.lessons ? `${s.attended ?? 0}/${s.lessons}` : '-'}
+                                                    </td>
+                                                    <td className="py-2 px-3 text-right font-medium tabular-nums">
+                                                      {s.paid_amount ? (
+                                                        <span className="text-green-700">{formatSum(s.paid_amount)} so'm</span>
                                                       ) : (
                                                         <span className="text-gray-400">-</span>
                                                       )}
+                                                    </td>
+                                                    <td className="py-2 px-4 text-right font-semibold tabular-nums">
+                                                      {s.share ? <span className="text-gray-900">{formatSum(s.share)} so'm</span> : <span className="text-gray-400">0</span>}
                                                     </td>
                                                   </tr>
                                                 ))}

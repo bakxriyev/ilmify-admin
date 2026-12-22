@@ -1,191 +1,510 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import Layout from '@/components/Layout';
+import { openStudentFinance } from '@/lib/studentFinance';
 import {
-  ArrowLeft, Edit, UserPlus, Trash2, Users, User, Mail, Phone,
-  Calendar, Clock, BookOpen, DoorOpen, Hash,
-  CheckCircle, XCircle, AlertCircle, UserCheck, School, BarChart3,
-  Clock3, CalendarDays, Layers, MapPin, ChevronDown,
-  ChevronUp, Download, RefreshCw, Loader2, ChevronLeft, ChevronRight,
-  Wallet, Bell, Pencil, GraduationCap, Plus,
+  ArrowLeft, ArrowRightLeft, AlertCircle, BarChart3, Bell, BookOpen,
+  CalendarClock, CalendarDays, CalendarOff, CalendarRange, Check,
+  CheckCircle2, ChevronLeft, ChevronRight, CircleDollarSign, Clock,
+  DoorOpen, Hash, Loader2, Mail, MapPin, Pencil, Phone, RefreshCw,
+  Trash2, UserMinus, UserPlus, Users, Wallet, X, XCircle,
 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  PageShell, PageHeader, Stats, Panel, PanelBar, PanelTitle, SearchField,
+  Segmented, IconButton, Chip, Person, Avatar, Meta, EmptyState,
+  PageLoader, Pager, formatSum, formatPhoneUz,
+} from '@/components/kit';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-import { cn } from '@/lib/utils';
-import { groupsApi, type Group } from '@/services/groupsApi';
-import { groupStudentsApi, type GroupStudent } from '@/services/groupStudentApi';
-import { attendanceApi, type MonthlyStats, type AttendanceCell } from '@/services/attendanceApi';
-import { paymentsApi, type GroupPaymentSummary } from '@/services/paymentsApi';
-import { lessonsApi } from '@/services/lessonsApi';
-import { studentsApi } from '@/services/studentApi';
-import { teachersApi, type Teacher } from '@/services/teachersApi';
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
-} from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
+import { useBranch } from '@/lib/branch';
+import { groupsApi, type Group } from '@/services/groupsApi';
+import { groupStudentsApi, type GroupStudent } from '@/services/groupStudentApi';
+import { attendanceApi, type AttendanceCell, type MonthlyStats } from '@/services/attendanceApi';
+import { paymentsApi, type GroupPaymentSummary } from '@/services/paymentsApi';
+import { lessonsApi } from '@/services/lessonsApi';
+import { lmsApi, THEME_BG, type Lesson as LmsLesson } from '@/services/lmsApi';
+import { GroupUnitsDialog, LessonUnitPicker } from '@/components/lms/LessonUnitPicker';
+import { studentsApi } from '@/services/studentApi';
+import { teachersApi, type Teacher } from '@/services/teachersApi';
 import AddStudentsModal from '@/components/addStudentModal';
 import GenerateLessonsModal from '@/components/generateLessonsModal';
 import toast from 'react-hot-toast';
 
-const monthNames = ['Yanvar','Fevral','Mart','Aprel','May','Iyun','Iyul','Avgust','Sentabr','Oktabr','Noyabr','Dekabr'];
+const UZ_MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+const UZ_MONTHS_SHORT = ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt', 'noy', 'dek'];
+const UZ_WEEKDAYS = ['Yakshanba', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba'];
+const UZ_WEEKDAYS_SHORT = ['Yak', 'Dush', 'Sesh', 'Chor', 'Pay', 'Jum', 'Shan'];
+const PARITY_LABEL: Record<string, string> = { odd: 'Toq hafta', even: 'Juft hafta', everyday: 'Har kuni' };
+const MONTH_OPTIONS = UZ_MONTHS.map((label, i) => ({ value: i + 1, label }));
+const PAGE_SIZE = 50;
 
-const formatDate = (dateString: string) => {
-  if (!dateString) return '-';
-  const date = new Date(dateString);
-  return `${date.getDate()} ${monthNames[date.getMonth()]} ${date.getFullYear()}`;
+type TabKey = 'overview' | 'students' | 'lessons' | 'attendance';
+const TAB_VALUES: TabKey[] = ['overview', 'students', 'lessons', 'attendance'];
+type StudentScope = 'active' | 'left';
+type PayState = 'paid' | 'partial' | 'unpaid' | 'none';
+type PaymentFilter = 'all' | PayState;
+
+type GroupX = Group & {
+  branch_id?: string | number | null;
+  day_type?: string | null;
+  day_note?: string | null;
+  parity?: string | null;
 };
-
-const formatDateTime = (dateString: string) => {
-  if (!dateString) return '-';
-  const date = new Date(dateString);
-  const hours = String(date.getHours()).padStart(2, '0');
-  const minutes = String(date.getMinutes()).padStart(2, '0');
-  const seconds = String(date.getSeconds()).padStart(2, '0');
-  return `${date.getDate()} ${monthNames[date.getMonth()]} ${date.getFullYear()} ${hours}:${minutes}:${seconds}`;
+type LessonX = NonNullable<Group['lessons']>[number] & {
+  day_type?: string | null;
+  day_note?: string | null;
+  room?: { id?: string | number; name: string; capacity?: number } | null;
 };
+type RosterRow = GroupStudent;
 
-const getInitials = (firstName: string, lastName: string) =>
-  `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
 
-const formatPhone = (phone?: string) => {
-  if (!phone) return '';
-  return phone.replace(/[^\d]/g, '').replace(/(\d{3})(\d{2})(\d{3})(\d{2})(\d{2})/, '+$1 $2 $3 $4 $5');
-};
+function tashkentToday() {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Tashkent', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date());
+  const get = (t: string) => parts.find((p) => p.type === t)?.value || '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+function ymdFromString(value?: string | null): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const d = new Date(trimmed);
+  if (Number.isNaN(d.getTime())) return /^\d{4}-\d{2}-\d{2}/.test(trimmed) ? trimmed.slice(0, 10) : null;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Tashkent', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value || '';
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
+
+function formatDate(value?: string | null) {
+  const ymd = ymdFromString(value);
+  if (!ymd) return '—';
+  const y = Number(ymd.slice(0, 4));
+  const m = Number(ymd.slice(5, 7));
+  const d = Number(ymd.slice(8, 10));
+  if (!y || !m || !d) return '—';
+  return `${d} ${UZ_MONTHS[m - 1]} ${y}`;
+}
+
+function formatDateTime(value?: string | null) {
+  const ymd = ymdFromString(value);
+  if (!ymd) return '—';
+  if (!value || /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) return formatDate(ymd);
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return formatDate(ymd);
+  const t = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Tashkent', hour: '2-digit', minute: '2-digit', hour12: false,
+  }).format(d);
+  return `${formatDate(ymd)}, ${t}`;
+}
+
+function weekdayFromYmd(ymd: string) {
+  const y = Number(ymd.slice(0, 4));
+  const m = Number(ymd.slice(5, 7));
+  const d = Number(ymd.slice(8, 10));
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
+function normText(value?: string | null) {
+  return (value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[’'`´"]/g, '')
+    .trim();
+}
+
+function levelLabelOf(g?: { level?: { name?: string | null; title?: string | null } | null } | null) {
+  const l = g?.level;
+  const parts = [l?.title, l?.name].filter((v): v is string => !!v);
+  return Array.from(new Set(parts)).join(' · ') || null;
+}
+
+function teacherName(t?: { first_name?: string | null; last_name?: string | null } | null) {
+  return [t?.last_name, t?.first_name].filter(Boolean).join(' ') || '—';
+}
+
+function lessonTime(l: LessonX) {
+  const s = (l.start_time || l.time || '').slice(0, 5);
+  const e = (l.end_time || '').slice(0, 5);
+  if (!s) return '—';
+  return e ? `${s}–${e}` : s;
+}
+
+function studentIdOf(r: RosterRow) {
+  return Number(r.student_id ?? r.student?.id);
+}
+
+function studentNameOf(r: RosterRow) {
+  return [r.student?.last_name, r.student?.first_name].filter(Boolean).join(' ') || '—';
+}
+
+function sortRelations(a: RosterRow, b: RosterRow) {
+  const al = normText(a.student?.last_name);
+  const bl = normText(b.student?.last_name);
+  if (al !== bl) return al < bl ? -1 : 1;
+  const af = normText(a.student?.first_name);
+  const bf = normText(b.student?.first_name);
+  if (af !== bf) return af < bf ? -1 : 1;
+  return studentIdOf(a) - studentIdOf(b);
+}
+
+function getErr(err: unknown, fallback: string) {
+  const e = err as { response?: { data?: { message?: string | string[] } }; message?: string };
+  const m = e?.response?.data?.message;
+  if (Array.isArray(m)) return m.join(', ');
+  return m || e?.message || fallback;
+}
+
+function paymentState(pay?: GroupPaymentSummary | null): PayState {
+  if (!pay) return 'none';
+  const effective = pay.effective_price ?? pay.monthly_price ?? 0;
+  if (!(Number(effective) > 0)) return 'none';
+  const status = String(pay.status || pay.payment?.status || '').toLowerCase();
+  if (status === 'paid' || (pay.payment && Number(pay.debt || 0) <= 0)) return 'paid';
+  if (status === 'partial' || Number(pay.paid_amount || 0) > 0) return 'partial';
+  return 'unpaid';
+}
+
+function PaymentStatusView({ summary, loading }: { summary?: GroupPaymentSummary | null; loading?: boolean }) {
+  if (loading) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-[12.5px] text-[var(--faint)]">
+        <Loader2 className="size-3.5 animate-spin" /> Hisoblanmoqda…
+      </span>
+    );
+  }
+  const state = paymentState(summary);
+  if (state === 'none') return <Chip tone="neutral">Hisoblanmagan</Chip>;
+  const debt = Number(summary?.debt || 0);
+  const overdueDays = Number(summary?.overdue_days || 0);
+  if (state === 'paid') {
+    return <Chip tone="ok" icon={CheckCircle2}>To‘lagan</Chip>;
+  }
+  if (state === 'partial') {
+    return (
+      <div className="flex flex-col items-start gap-1">
+        <Chip tone="warn" icon={CircleDollarSign}>Qisman</Chip>
+        {debt > 0 && (
+          <span className="tabular text-[11.5px] text-[var(--muted-foreground)]">
+            Qarz: {formatSum(debt)} so‘m{overdueDays > 0 ? ` · ${overdueDays} kun` : ''}
+          </span>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <Chip tone="bad" icon={AlertCircle}>To‘lamagan</Chip>
+      {(debt > 0 || overdueDays > 0) && (
+        <span className="tabular text-[11.5px] text-[var(--muted-foreground)]">
+          {debt > 0 ? `${formatSum(debt)} so‘m` : ''}{debt > 0 && overdueDays > 0 ? ' · ' : ''}{overdueDays > 0 ? `${overdueDays} kun` : ''}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--foreground)]">{children}</h2>;
+}
 
 export default function GroupDetailPage() {
   const params = useParams();
-  const router = useRouter();
-  const groupId = Number(params.id);
-  const now = new Date();
+  const groupId = Number(params?.id);
+  const br = useBranch();
+  const today = useMemo(() => tashkentToday(), []);
+  const todayYear = Number(today.slice(0, 4));
+  const initialMonth = Number(today.slice(5, 7));
+  const yearOptions = useMemo(() => Array.from({ length: 5 }, (_, i) => todayYear - 2 + i), [todayYear]);
 
-  const [activeTab, setActiveTab] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem(`group_tab_${groupId}`) || 'overview';
-    }
-    return 'overview';
-  });
-
-  const [group, setGroup] = useState<Group | null>(null);
-  const [groupStudents, setGroupStudents] = useState<GroupStudent[]>([]);
+  const [activeTab, setActiveTab] = useState<TabKey>('overview');
+  const [group, setGroup] = useState<GroupX | null>(null);
+  const [groupStudents, setGroupStudents] = useState<RosterRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [studentsLoading, setStudentsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [rosterBusy, setRosterBusy] = useState(false);
+
   const [showAddModal, setShowAddModal] = useState(false);
   const [showGenerateLessons, setShowGenerateLessons] = useState(false);
   const [showDeleteLessons, setShowDeleteLessons] = useState(false);
   const [deletingLessons, setDeletingLessons] = useState(false);
-  const [monthlyStats, setMonthlyStats] = useState<MonthlyStats | null>(null);
-  const [statsLoading, setStatsLoading] = useState(false);
 
+  const [scope, setScope] = useState<StudentScope>('active');
+  const [studentSearch, setStudentSearch] = useState('');
+  const [payFilter, setPayFilter] = useState<PaymentFilter>('all');
+  const [page, setPage] = useState(1);
+  const [payMonth, setPayMonth] = useState(() => initialMonth);
+  const [payYear, setPayYear] = useState(() => todayYear);
   const [paymentData, setPaymentData] = useState<GroupPaymentSummary[]>([]);
   const [paymentLoading, setPaymentLoading] = useState(false);
-  const [payMonth, setPayMonth] = useState(now.getMonth() + 1);
-  const [payYear, setPayYear] = useState(now.getFullYear());
+  const [paymentsVersion, setPaymentsVersion] = useState(0);
+  const [reminderLoading, setReminderLoading] = useState(false);
 
   const [editingDateStudentId, setEditingDateStudentId] = useState<number | null>(null);
   const [editingDateValue, setEditingDateValue] = useState('');
   const [savingDate, setSavingDate] = useState(false);
-  const [confirmDateStudent, setConfirmDateStudent] = useState<{ relationId: number; studentId: number; studentName: string; firstLessonDate: string } | null>(null);
-  const [bulkJoinDate, setBulkJoinDate] = useState(now.toISOString().split('T')[0]);
-  const [showBulkJoinDate, setShowBulkJoinDate] = useState(false);
+  const [bulkJoinDate, setBulkJoinDate] = useState(() => today);
   const [bulkJoinDateLoading, setBulkJoinDateLoading] = useState(false);
-  const [studentSearch, setStudentSearch] = useState('');
+  const [confirmDateStudent, setConfirmDateStudent] = useState<{ relationId: number; studentId: number; studentName: string; firstLessonDate: string } | null>(null);
+
+  const [removeTarget, setRemoveTarget] = useState<{ relationId: number; studentId: number; studentName: string } | null>(null);
+  const [removing, setRemoving] = useState(false);
+
   const [showCloseGroup, setShowCloseGroup] = useState(false);
-  const [closeDate, setCloseDate] = useState(now.toISOString().split('T')[0]);
+  const [closeDate, setCloseDate] = useState(() => today);
   const [closingGroup, setClosingGroup] = useState(false);
 
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [transferStudentData, setTransferStudentData] = useState<{ id: number; first_name: string; last_name: string } | null>(null);
-  const [transferTargetGroupId, setTransferTargetGroupId] = useState<string>('');
-  const [transferTeacherId, setTransferTeacherId] = useState<string>('');
+  const [transferTargetGroupId, setTransferTargetGroupId] = useState('');
+  const [transferTeacherId, setTransferTeacherId] = useState('all');
   const [transferTargetGroups, setTransferTargetGroups] = useState<Group[]>([]);
   const [transferTeachers, setTransferTeachers] = useState<Teacher[]>([]);
   const [transferLoading, setTransferLoading] = useState(false);
   const [targetGroupsLoading, setTargetGroupsLoading] = useState(false);
 
-  const [gridYear, setGridYear] = useState(now.getFullYear());
-  const [gridMonth, setGridMonth] = useState(now.getMonth());
-  const [gridLessons, setGridLessons] = useState<Array<{ id: number; date: string; start_time: string }>>([]);
+  const [gridYear, setGridYear] = useState(() => todayYear);
+  const [gridMonth, setGridMonth] = useState(() => initialMonth);
+  // Units on the lesson days of the shown month (shown under the dates; the admin assigns them).
+  const [unitDays, setUnitDays] = useState<Record<number, LmsLesson>>({});
+  const [unitsMode, setUnitsMode] = useState(false);
+  const [unitPick, setUnitPick] = useState<LmsLesson | null>(null);
+  const [unitsOpen, setUnitsOpen] = useState(false);
+  const [unitVersion, setUnitVersion] = useState(0);
+  const [gridLessons, setGridLessons] = useState<Array<{ id: number; date: string; start_time: string; end_time: string }>>([]);
   const [gridAttendance, setGridAttendance] = useState<Record<number, Record<number, AttendanceCell>>>({});
   const [studentJoinDates, setStudentJoinDates] = useState<Record<number, string>>({});
   const [gridLoading, setGridLoading] = useState(false);
+  const [gridVersion, setGridVersion] = useState(0);
+  const [monthlyStats, setMonthlyStats] = useState<MonthlyStats | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
   const [activeCell, setActiveCell] = useState<{ lessonId: number; studentId: number } | null>(null);
   const [cellReason, setCellReason] = useState('');
   const [showReasonInput, setShowReasonInput] = useState(false);
   const gridRef = useRef<HTMLDivElement>(null);
+  const gridReqRef = useRef(0);
+  const statsReqRef = useRef(0);
+  const payReqRef = useRef(0);
 
-  useEffect(() => {
-    if (groupId) fetchGroupData();
-  }, [groupId]);
+  const activeRelations = useMemo(
+    () => groupStudents.filter((r) => !r.left_date && r.student).sort(sortRelations),
+    [groupStudents],
+  );
+  const leftRelations = useMemo(
+    () => groupStudents.filter((r) => !!r.left_date && r.student).sort(sortRelations),
+    [groupStudents],
+  );
+  const sortedLessons = useMemo<LessonX[]>(() => {
+    const list = ((group?.lessons || []) as LessonX[]).slice();
+    return list.sort((a, b) => {
+      const ad = ymdFromString(a.date) || '';
+      const bd = ymdFromString(b.date) || '';
+      if (ad !== bd) return ad < bd ? -1 : 1;
+      return lessonTime(a).localeCompare(lessonTime(b));
+    });
+  }, [group]);
+  const upcomingLessons = useMemo(
+    () => sortedLessons.filter((l) => {
+      const ymd = ymdFromString(l.date);
+      return !!ymd && ymd >= today && l.day_type !== 'holiday';
+    }),
+    [sortedLessons, today],
+  );
+  const nextUpcomingLesson = upcomingLessons[0];
 
-  const fetchGroupData = async () => {
+  const paymentByStudent = useMemo(() => {
+    const map = new Map<number, GroupPaymentSummary>();
+    for (const p of paymentData || []) {
+      const id = Number(p.student?.id);
+      if (Number.isFinite(id)) map.set(id, p);
+    }
+    return map;
+  }, [paymentData]);
+
+  const query = normText(studentSearch);
+  const queryTokens = query.split(/\s+/).filter(Boolean);
+  const queryDigits = (studentSearch.match(/\d/g) || []).join('');
+
+  const matchesSearch = (rel: RosterRow) => {
+    const s = rel.student;
+    if (!s) return false;
+    if (!query) return true;
+    const full = normText(`${s.first_name} ${s.last_name}`);
+    const reversed = normText(`${s.last_name} ${s.first_name}`);
+    const email = normText(s.email || '');
+    const hay = `${full} ${reversed} ${email}`;
+    const textMatch = hay.includes(query) || queryTokens.every((t) => hay.includes(t));
+    if (textMatch) return true;
+    const phone = (s.phone_number || '').replace(/\D/g, '');
+    return queryDigits.length > 0 && phone.includes(queryDigits);
+  };
+
+  const filteredActive = useMemo(() => activeRelations.filter((rel) => {
+    if (!matchesSearch(rel)) return false;
+    if (payFilter !== 'all' && !paymentLoading) {
+      const state = paymentState(paymentByStudent.get(studentIdOf(rel)));
+      if (state !== payFilter) return false;
+    }
+    return true;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [activeRelations, query, queryDigits, payFilter, paymentByStudent, paymentLoading]);
+
+  const filteredLeft = useMemo(
+    () => leftRelations.filter(matchesSearch),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [leftRelations, query, queryDigits],
+  );
+
+  const paidCount = useMemo(
+    () => activeRelations.filter((rel) => paymentState(paymentByStudent.get(studentIdOf(rel))) === 'paid').length,
+    [activeRelations, paymentByStudent],
+  );
+  const prorationActive = useMemo(
+    () => paymentData.some((p) => p.effective_price != null && Number(p.monthly_price || 0) > 0 && Number(p.effective_price) !== Number(p.monthly_price)),
+    [paymentData],
+  );
+
+  const transferGroupOptions = useMemo(
+    () => transferTargetGroups.filter((g) => {
+      if (String(g.id) === String(groupId) || g.closed_at) return false;
+      if (!transferTeacherId || transferTeacherId === 'all') return true;
+      return String(g.teacher_id) === transferTeacherId || String(g.support_teacher_id) === transferTeacherId;
+    }),
+    [transferTargetGroups, transferTeacherId, groupId],
+  );
+  const transferTargetPreview = transferGroupOptions.find((g) => String(g.id) === transferTargetGroupId) || null;
+
+  const closeCell = () => {
+    setActiveCell(null);
+    setShowReasonInput(false);
+    setCellReason('');
+  };
+
+  const fetchStats = async () => {
+    const req = ++statsReqRef.current;
+    setStatsLoading(true);
     try {
-      setLoading(true);
-      setError(null);
-      const groupData = await groupsApi.getById(String(groupId));
-      setGroup(groupData);
-      await fetchGroupStudents();
-    } catch (err: any) {
-      setError(err.message || "Ma'lumotlarni yuklashda xatolik");
-      toast.error("Guruh ma'lumotlarini yuklashda xatolik");
+      const stats = await attendanceApi.getStats(groupId, gridYear, gridMonth);
+      if (req === statsReqRef.current) setMonthlyStats(stats);
+    } catch {
+      if (req === statsReqRef.current) setMonthlyStats(null);
     } finally {
-      setLoading(false);
+      if (req === statsReqRef.current) setStatsLoading(false);
     }
   };
 
-  const fetchGroupStudents = async () => {
+  const markGridAttendance = async (lessonId: number, studentId: number, isPresent: boolean, reason?: string) => {
+    closeCell();
     try {
-      setStudentsLoading(true);
-      const relations = await groupStudentsApi.getStudentsByGroup(groupId);
-      setGroupStudents(relations);
-    } catch {
-      toast.error('Studentlarni yuklashda xatolik');
-    } finally {
-      setStudentsLoading(false);
+      await attendanceApi.markLesson({
+        lesson_id: lessonId,
+        attendance: [{ student_id: studentId, is_present: isPresent, reason: isPresent ? undefined : reason }],
+      });
+      setGridAttendance((prev) => ({
+        ...prev,
+        [lessonId]: {
+          ...(prev[lessonId] || {}),
+          [studentId]: { is_present: isPresent, reason: isPresent ? undefined : (reason || undefined) },
+        },
+      }));
+      void fetchStats();
+    } catch (err) {
+      toast.error(getErr(err, 'Davomatni saqlashda xatolik'));
     }
+  };
+
+  const reloadAll = async (notifyError = true): Promise<boolean> => {
+    setRefreshing(true);
+    try {
+      const [g, rels] = await Promise.all([
+        groupsApi.getById(String(groupId)),
+        groupStudentsApi.getStudentsByGroup(groupId),
+      ]);
+      setGroup(g as GroupX);
+      setGroupStudents(Array.isArray(rels) ? rels : []);
+      setPaymentsVersion((v) => v + 1);
+      setGridVersion((v) => v + 1);
+      return true;
+    } catch (err) {
+      if (notifyError) toast.error(getErr(err, "Ma'lumotlarni yangilashda xatolik"));
+      return false;
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const fetchRoster = async () => {
+    setRosterBusy(true);
+    try {
+      const rels = await groupStudentsApi.getStudentsByGroup(groupId);
+      setGroupStudents(Array.isArray(rels) ? rels : []);
+      setPaymentsVersion((v) => v + 1);
+      setGridVersion((v) => v + 1);
+    } catch (err) {
+      toast.error(getErr(err, 'Studentlarni yuklashda xatolik'));
+    } finally {
+      setRosterBusy(false);
+    }
+  };
+
+  const handleManualRefresh = async () => {
+    const ok = await reloadAll(true);
+    if (ok) toast.success("Ma'lumotlar yangilandi");
+  };
+
+  const handleTabChange = (v: TabKey) => {
+    setActiveTab(v);
+    try {
+      localStorage.setItem(`group_tab_${groupId}`, v);
+    } catch {}
   };
 
   const handleSaveJoinedDate = async (relationId: number, studentId: number) => {
+    if (!editingDateValue) {
+      toast.error('Sanani kiriting');
+      return;
+    }
+    setSavingDate(true);
     try {
-      setSavingDate(true);
-      await groupStudentsApi.update(relationId, { joined_date: editingDateValue });
-      toast.success('Qo\'shilgan sana yangilandi');
+      await groupStudentsApi.update(Number(relationId), { joined_date: editingDateValue });
+      toast.success("Qo'shilgan sana yangilandi");
       setEditingDateStudentId(null);
-      await fetchGroupStudents();
-    } catch {
-      toast.error('Xatolik yuz berdi');
+      await fetchRoster();
+    } catch (err) {
+      toast.error(getErr(err, 'Xatolik yuz berdi'));
     } finally {
       setSavingDate(false);
     }
   };
 
   const handleBulkSetJoinDate = async () => {
+    if (!bulkJoinDate) {
+      toast.error('Sanani kiriting');
+      return;
+    }
+    setBulkJoinDateLoading(true);
     try {
-      setBulkJoinDateLoading(true);
       const res = await groupStudentsApi.bulkUpdateJoinDate(groupId, bulkJoinDate);
       toast.success(`${res.updated} ta studentning qo'shilgan sanasi yangilandi`);
-      setShowBulkJoinDate(false);
-      await fetchGroupStudents();
-    } catch {
-      toast.error('Xatolik yuz berdi');
+      await fetchRoster();
+    } catch (err) {
+      toast.error(getErr(err, 'Xatolik yuz berdi'));
     } finally {
       setBulkJoinDateLoading(false);
     }
@@ -193,44 +512,65 @@ export default function GroupDetailPage() {
 
   const handleSetJoinedToFirstLesson = async () => {
     if (!confirmDateStudent) return;
+    setSavingDate(true);
     try {
-      setSavingDate(true);
-      await groupStudentsApi.update(confirmDateStudent.relationId, { joined_date: confirmDateStudent.firstLessonDate });
-      toast.success('Qo\'shilgan sana birinchi dars sanasiga o\'rnatildi');
+      await groupStudentsApi.update(Number(confirmDateStudent.relationId), { joined_date: confirmDateStudent.firstLessonDate });
+      toast.success("Qo'shilgan sana birinchi dars sanasiga o'rnatildi");
       setConfirmDateStudent(null);
-      await fetchGroupStudents();
-    } catch {
-      toast.error('Xatolik yuz berdi');
+      await fetchRoster();
+    } catch (err) {
+      toast.error(getErr(err, 'Xatolik yuz berdi'));
     } finally {
       setSavingDate(false);
     }
   };
 
-  const handleDeleteAllLessons = async () => {
+  const confirmRemoveStudent = async () => {
+    if (!removeTarget) return;
+    setRemoving(true);
     try {
-      setDeletingLessons(true);
-      const res = await lessonsApi.deleteAllByGroup(groupId);
-      toast.success(res.message);
-      fetchGroupData();
-    } catch {
-      toast.error('Darslarni o\'chirishda xatolik');
+      await groupStudentsApi.removeStudentFromGroup(groupId, removeTarget.studentId);
+      toast.success(`${removeTarget.studentName} guruhdan chiqarildi`);
+      setRemoveTarget(null);
+      await reloadAll(false);
+    } catch (err) {
+      toast.error(getErr(err, "Studentni chiqarishda xatolik"));
     } finally {
-      setDeletingLessons(false);
-      setShowDeleteLessons(false);
+      setRemoving(false);
     }
   };
 
-  const loadTeachersAndGroups = async () => {
+  const loadTransferOptions = async () => {
+    setTargetGroupsLoading(true);
     try {
       const [teachersRes, groupsRes] = await Promise.all([
-        teachersApi.getAll(),
+        teachersApi.getAll({ limit: 1000 }),
         groupsApi.getAll({ include: 'mainTeacher', limit: 1000 }),
       ]);
-      setTransferTeachers(Array.isArray(teachersRes) ? teachersRes : teachersRes?.data || []);
-      setTransferTargetGroups(Array.isArray(groupsRes) ? groupsRes : groupsRes?.data || []);
-    } catch {
-      toast.error('Ma\'lumotlarni yuklashda xatolik');
+      setTransferTeachers(Array.isArray(teachersRes?.data) ? teachersRes.data : []);
+      setTransferTargetGroups(Array.isArray(groupsRes?.data) ? groupsRes.data : []);
+    } catch (err) {
+      toast.error(getErr(err, "Ko'chirish uchun guruhlarni yuklashda xatolik"));
+    } finally {
+      setTargetGroupsLoading(false);
     }
+  };
+
+  const openTransfer = (rel: RosterRow) => {
+    const s = rel.student;
+    if (!s) return;
+    setTransferStudentData({ id: studentIdOf(rel), first_name: s.first_name, last_name: s.last_name });
+    setTransferTargetGroupId('');
+    setTransferTeacherId('all');
+    setShowTransferModal(true);
+    void loadTransferOptions();
+  };
+
+  const closeTransferModal = () => {
+    setShowTransferModal(false);
+    setTransferStudentData(null);
+    setTransferTargetGroupId('');
+    setTransferTeacherId('all');
   };
 
   const handleTransferStudent = async () => {
@@ -238,157 +578,264 @@ export default function GroupDetailPage() {
       toast.error('Guruhni tanlang');
       return;
     }
+    setTransferLoading(true);
     try {
-      setTransferLoading(true);
       await studentsApi.transferStudent({
         student_id: transferStudentData.id,
         from_group_id: groupId,
         to_group_id: Number(transferTargetGroupId),
       });
       toast.success(`${transferStudentData.first_name} ${transferStudentData.last_name} muvaffaqiyatli ko'chirildi`);
-      setShowTransferModal(false);
-      setTransferStudentData(null);
-      await fetchGroupStudents();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || err?.message || 'Xatolik yuz berdi');
+      closeTransferModal();
+      await reloadAll(false);
+    } catch (err) {
+      toast.error(getErr(err, 'Xatolik yuz berdi'));
     } finally {
       setTransferLoading(false);
     }
   };
 
-  useEffect(() => {
-    if (activeTab === 'attendance' && group) fetchMonthlyGrid();
-    if (activeTab === 'students' && group) fetchPayments();
-  }, [activeTab, group, gridYear, gridMonth, payMonth, payYear]);
+  const openCloseDialog = () => {
+    setCloseDate(today);
+    setShowCloseGroup(true);
+  };
 
-  const fetchMonthlyGrid = async () => {
+  const handleCloseGroup = async () => {
+    if (!closeDate) {
+      toast.error('Yopilish sanasini kiriting');
+      return;
+    }
+    setClosingGroup(true);
     try {
-      setGridLoading(true);
-      const data = await attendanceApi.getMonthlyGrid(groupId, gridYear, gridMonth + 1);
-      setGridLessons(data.lessons);
-      setGridAttendance(data.attendance);
-      setStudentJoinDates(data.student_join_dates || {});
-    } catch {
-      setGridLessons([]);
-      setGridAttendance({});
-      setStudentJoinDates({});
+      await groupsApi.closeGroup(String(groupId), closeDate);
+      toast.success('Guruh yopildi');
+      setShowCloseGroup(false);
+      await reloadAll(false);
+    } catch (err) {
+      toast.error(getErr(err, 'Xatolik yuz berdi'));
     } finally {
-      setGridLoading(false);
+      setClosingGroup(false);
     }
   };
+
+  const handleDeleteAllLessons = async () => {
+    setDeletingLessons(true);
+    try {
+      const res = await lessonsApi.deleteAllByGroup(groupId);
+      toast.success(res.message || `${res.deleted_count} ta dars o'chirildi`);
+      setShowDeleteLessons(false);
+      await reloadAll(false);
+    } catch (err) {
+      toast.error(getErr(err, "Darslarni o'chirishda xatolik"));
+    } finally {
+      setDeletingLessons(false);
+    }
+  };
+
+  const handleCheckReminders = async () => {
+    setReminderLoading(true);
+    try {
+      const res = await paymentsApi.checkReminders(groupId);
+      toast.success(`${res.sent} ta studentga eslatma yuborildi`);
+      if (res.total_unpaid > 0 && res.sent === 0) toast("Hamma to'lov qilgan");
+    } catch (err) {
+      toast.error(getErr(err, 'Eslatma yuborishda xatolik'));
+    } finally {
+      setReminderLoading(false);
+    }
+  };
+
+  const startEditDate = (rel: RosterRow) => {
+    setEditingDateStudentId(studentIdOf(rel));
+    setEditingDateValue(ymdFromString(rel.joined_date) || today);
+  };
+
+  const requestSetFirstLesson = (rel: RosterRow) => {
+    const firstLesson = sortedLessons[0];
+    if (!firstLesson) {
+      toast.error('Darslar mavjud emas');
+      return;
+    }
+    setConfirmDateStudent({
+      relationId: Number(rel.id),
+      studentId: studentIdOf(rel),
+      studentName: studentNameOf(rel),
+      firstLessonDate: ymdFromString(firstLesson.date) || today,
+    });
+  };
+
+  const shiftGridMonth = (delta: number) => {
+    let m = gridMonth + delta;
+    let y = gridYear;
+    if (m < 1) {
+      m = 12;
+      y -= 1;
+    } else if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+    setGridMonth(m);
+    setGridYear(y);
+  };
+
+  const resetFilters = () => {
+    setStudentSearch('');
+    setPayFilter('all');
+    setPayMonth(initialMonth);
+    setPayYear(todayYear);
+    setPage(1);
+  };
+
+  useEffect(() => {
+    let alive = true;
+    if (!Number.isFinite(groupId)) {
+      setError("Noto'g'ri guruh ID");
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    setGroup(null);
+    setGroupStudents([]);
+    setPaymentData([]);
+    setGridLessons([]);
+    setGridAttendance({});
+    setStudentJoinDates({});
+    setMonthlyStats(null);
+    closeCell();
+    Promise.all([
+      groupsApi.getById(String(groupId)),
+      groupStudentsApi.getStudentsByGroup(groupId),
+    ])
+      .then(([g, rels]) => {
+        if (!alive) return;
+        setGroup(g as GroupX);
+        setGroupStudents(Array.isArray(rels) ? rels : []);
+      })
+      .catch((err) => {
+        if (!alive) return;
+        const msg = getErr(err, "Ma'lumotlarni yuklashda xatolik");
+        setError(msg);
+        toast.error('Guruh ma\'lumotlarini yuklashda xatolik');
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groupId, br.epoch]);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(`group_tab_${groupId}`);
+      if (saved && TAB_VALUES.includes(saved as TabKey)) setActiveTab(saved as TabKey);
+    } catch {}
+    setScope('active');
+    setStudentSearch('');
+    setPayFilter('all');
+    setPage(1);
+    setEditingDateStudentId(null);
+    setShowTransferModal(false);
+    setShowCloseGroup(false);
+    setShowDeleteLessons(false);
+    setConfirmDateStudent(null);
+    setRemoveTarget(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groupId]);
+
+  useEffect(() => {
+    if (!group || activeTab !== 'students') return;
+    let alive = true;
+    const req = ++payReqRef.current;
+    setPaymentLoading(true);
+    paymentsApi.findByGroup(groupId, payMonth, payYear)
+      .then((data) => {
+        if (!alive || req !== payReqRef.current) return;
+        setPaymentData(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        if (!alive || req !== payReqRef.current) return;
+        setPaymentData([]);
+      })
+      .finally(() => {
+        if (alive && req === payReqRef.current) setPaymentLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [activeTab, group?.id, groupId, payMonth, payYear, br.epoch, paymentsVersion]);
+
+  // The month's lesson days with their units.
+  useEffect(() => {
+    if (activeTab !== 'attendance' || !groupId) return;
+    let alive = true;
+    lmsApi
+      .schedule(groupId, `${gridYear}-${String(gridMonth).padStart(2, '0')}`)
+      .then((m) => {
+        if (!alive) return;
+        setUnitsMode(m.homework_mode === 'units');
+        setUnitDays(Object.fromEntries(m.lessons.map((l) => [l.id, l])));
+      })
+      .catch(() => {
+        if (alive) setUnitsMode(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [activeTab, groupId, gridYear, gridMonth, unitVersion, gridVersion, br.epoch]);
+
+  useEffect(() => {
+    if (!group || activeTab !== 'attendance') return;
+    let alive = true;
+    const req = ++gridReqRef.current;
+    setGridLoading(true);
+    closeCell();
+    setMonthlyStats(null);
+    void fetchStats();
+    attendanceApi.getMonthlyGrid(groupId, gridYear, gridMonth)
+      .then((data) => {
+        if (!alive || req !== gridReqRef.current) return;
+        setGridLessons(Array.isArray(data?.lessons) ? data.lessons : []);
+        setGridAttendance(data?.attendance || {});
+        setStudentJoinDates(data?.student_join_dates || {});
+      })
+      .catch(() => {
+        if (!alive || req !== gridReqRef.current) return;
+        setGridLessons([]);
+        setGridAttendance({});
+        setStudentJoinDates({});
+      })
+      .finally(() => {
+        if (alive && req === gridReqRef.current) setGridLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, group?.id, groupId, gridYear, gridMonth, br.epoch, gridVersion]);
 
   useEffect(() => {
     if (!activeCell) return;
     const handler = (e: MouseEvent) => {
       if (gridRef.current && !gridRef.current.contains(e.target as Node)) {
-        setActiveCell(null);
-        setShowReasonInput(false);
-        setCellReason('');
+        closeCell();
       }
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCell]);
 
-  const markGridAttendance = async (lessonId: number, studentId: number, isPresent: boolean, reason?: string) => {
-    setActiveCell(null);
-    setShowReasonInput(false);
-    setCellReason('');
-    try {
-      await attendanceApi.markLesson({
-        lesson_id: lessonId,
-        attendance: [{ student_id: studentId, is_present: isPresent, reason }],
-      });
-      setGridAttendance(prev => {
-        const next = { ...prev };
-        if (!next[lessonId]) next[lessonId] = {};
-        next[lessonId] = { ...next[lessonId], [studentId]: { is_present: isPresent, reason: reason || undefined } };
-        return next;
-      });
-    } catch (err: any) {
-      const msg = err?.response?.data?.message || err?.message || 'Xatolik yuz berdi';
-      toast.error(msg);
-    }
-  };
-
-  const fetchAttendanceStats = async () => {
-    try {
-      setStatsLoading(true);
-      const stats = await attendanceApi.getStats(groupId, gridYear, gridMonth + 1);
-      setMonthlyStats(stats);
-    } catch {
-      setMonthlyStats(null);
-    } finally {
-      setStatsLoading(false);
-    }
-  };
-
-  const fetchPayments = async () => {
-    try {
-      setPaymentLoading(true);
-      const data = await paymentsApi.findByGroup(groupId, payMonth, payYear);
-      setPaymentData(data);
-    } catch {
-      setPaymentData([]);
-    } finally {
-      setPaymentLoading(false);
-    }
-  };
-
-  const getPaymentForStudent = (studentId: number) => paymentData.find(p => p.student.id === studentId);
-
-  const activeRelations = groupStudents.filter(r => !r.left_date && r.student).sort((a, b) => {
-    const al = (a.student?.last_name || '').toLowerCase();
-    const bl = (b.student?.last_name || '').toLowerCase();
-    if (al < bl) return -1;
-    if (al > bl) return 1;
-    const af = (a.student?.first_name || '').toLowerCase();
-    const bf = (b.student?.first_name || '').toLowerCase();
-    return af < bf ? -1 : af > bf ? 1 : 0;
-  });
-
-  const isStudentActiveInMonth = (relation: GroupStudent, month: number, year: number) => {
-    const monthEnd = new Date(year, month, 0, 23, 59, 59);
-    const joined = new Date(relation.joined_date);
-    if (joined > monthEnd) return false;
-    const isCurrentMonth = month === now.getMonth() + 1 && year === now.getFullYear();
-    if (isCurrentMonth) return !relation.left_date;
-    if (!relation.left_date) return true;
-    const monthStart = new Date(year, month - 1, 1);
-    return new Date(relation.left_date) >= monthStart;
-  };
-
-  const monthFilteredStudents = groupStudents.filter(r => isStudentActiveInMonth(r, payMonth, payYear));
-
-  const sortedLessons = group?.lessons
-    ?.slice()
-    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()) || [];
-
-  const upcomingLessons = sortedLessons.filter(l => new Date(l.date) > new Date());
-  const nextUpcomingLesson = upcomingLessons[0];
-  const todayStr = new Date().toISOString().split('T')[0];
-
-  const handleTabChange = (v: string) => {
-    setActiveTab(v);
-    localStorage.setItem(`group_tab_${groupId}`, v);
-  };
+  useEffect(() => {
+    setPage(1);
+  }, [scope, studentSearch, payFilter, payMonth, payYear]);
 
   if (loading) {
     return (
       <Layout>
-        <div className="w-full min-h-[calc(100vh-80px)] bg-gradient-to-br from-gray-50 to-white">
-          <div className="w-full h-full p-6 md:p-8 lg:p-10">
-            <div className="max-w-[1600px] mx-auto space-y-7">
-              <Skeleton className="h-10 w-48 mb-2" />
-              <Skeleton className="h-56 w-full rounded-2xl" />
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                {[1,2,3,4].map(i => <Skeleton key={i} className="h-[104px] rounded-xl" />)}
-              </div>
-              <Skeleton className="h-12 w-96 rounded-lg" />
-              <Skeleton className="h-96 w-full rounded-xl" />
-            </div>
-          </div>
-        </div>
+        <PageLoader label="Guruh yuklanmoqda" />
       </Layout>
     );
   }
@@ -396,1311 +843,1411 @@ export default function GroupDetailPage() {
   if (error || !group) {
     return (
       <Layout>
-        <div className="w-full min-h-[calc(100vh-80px)] bg-gradient-to-br from-gray-50 to-white">
-          <div className="w-full h-full p-6 md:p-8 lg:p-10">
-            <div className="max-w-[1600px] mx-auto">
-              <div className="text-center py-16">
-                <div className="inline-block p-5 bg-gradient-to-br from-red-100 to-rose-100 rounded-full mb-5">
-                  <XCircle className="h-12 w-12 text-red-500" />
-                </div>
-                <h2 className="text-xl font-bold text-gray-800 mb-2">Guruh topilmadi</h2>
-                <p className="text-gray-500 text-sm mb-6">{error || "Guruh ma'lumotlari mavjud emas"}</p>
-                <Button asChild className="bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md h-9 text-sm">
-                  <Link href="/groups">
-                    <ArrowLeft className="h-4 w-4 mr-2" /> Guruhlar ro'yxatiga qaytish
-                  </Link>
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <PageShell>
+          <Panel>
+            <EmptyState
+              icon={AlertCircle}
+              title="Guruh topilmadi"
+              text={error || "Guruh ma'lumotlari mavjud emas"}
+            >
+              <Button asChild size="sm" variant="outline">
+                <Link href="/groups">
+                  <ArrowLeft /> Guruhlar ro'yxati
+                </Link>
+              </Button>
+            </EmptyState>
+          </Panel>
+        </PageShell>
       </Layout>
     );
   }
 
+  const closed = !!group.closed_at;
+  const levelLabel = levelLabelOf(group);
+  const branchLabel = br.nameOf(group.branch_id) || '—';
+  const room = group.room || null;
+  const capacity = Number(room?.capacity || 0);
+  const occupied = Number(room?.occupied_seats ?? group.student_count ?? activeRelations.length ?? 0);
+  const available = room?.available_seats != null ? Number(room.available_seats) : Math.max(0, capacity - occupied);
+  const occupancyPct = capacity > 0 ? Math.min(100, Math.round((occupied / capacity) * 100)) : 0;
+  const totalLessons = sortedLessons.length;
+  const activeTotal = activeRelations.length;
+  const leftTotal = leftRelations.length;
+  const parityOfGroup = group.parity || (sortedLessons[0]?.parity ?? null);
+  const dayType = group.day_type ? (group.day_type === 'holiday' ? 'Dam kuni' : group.day_type) : null;
+  const statStudentHint = leftTotal > 0 ? `${leftTotal} chiqgan` : 'faol';
+  const nextLessonLabel = nextUpcomingLesson
+    ? `${UZ_WEEKDAYS[weekdayFromYmd(ymdFromString(nextUpcomingLesson.date) || today)]}, ${formatDate(nextUpcomingLesson.date)} · ${lessonTime(nextUpcomingLesson)}`
+    : null;
+
+  const filteredRows = scope === 'active' ? filteredActive : filteredLeft;
+  const totalFiltered = filteredRows.length;
+  const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const startIndex = (safePage - 1) * PAGE_SIZE;
+  const pagedRows = filteredRows.slice(startIndex, startIndex + PAGE_SIZE);
+  const isFiltered = !!studentSearch.trim() || (scope === 'active' && payFilter !== 'all');
+
+  const tabOptions = [
+    { value: 'overview' as TabKey, label: 'Umumiy' },
+    { value: 'students' as TabKey, label: 'Studentlar', count: activeTotal },
+    { value: 'lessons' as TabKey, label: 'Darslar', count: totalLessons },
+    { value: 'attendance' as TabKey, label: 'Davomat' },
+  ];
+  const scopeOptions = [
+    { value: 'active' as StudentScope, label: 'Faol', count: activeTotal, tone: 'ok' as const },
+    { value: 'left' as StudentScope, label: 'Chiqib ketgan', count: leftTotal },
+  ];
+  const payFilterOptions: Array<{ value: PaymentFilter; label: string }> = [
+    { value: 'all', label: "Barcha to'lovlar" },
+    { value: 'paid', label: "To'lagan" },
+    { value: 'partial', label: 'Qisman' },
+    { value: 'unpaid', label: "To'lamagan" },
+    { value: 'none', label: 'Hisoblanmagan' },
+  ];
+
+  const renderJoinedDate = (rel: RosterRow) => {
+    const sid = studentIdOf(rel);
+    if (editingDateStudentId === sid) {
+      return (
+        <div className="flex flex-wrap items-center gap-1" onClick={(e) => e.stopPropagation()}>
+          <Input
+            type="date"
+            value={editingDateValue}
+            onChange={(e) => setEditingDateValue(e.target.value)}
+            className="h-8 w-[136px] px-2 text-[12.5px]"
+            aria-label="Qo'shilgan sana"
+          />
+          <IconButton
+            label="Saqlash"
+            tone="ok"
+            onClick={() => void handleSaveJoinedDate(Number(rel.id), sid)}
+            disabled={savingDate || !editingDateValue}
+          >
+            {savingDate ? <Loader2 className="animate-spin" /> : <Check />}
+          </IconButton>
+          <IconButton
+            label="Bekor qilish"
+            onClick={() => {
+              setEditingDateStudentId(null);
+              setEditingDateValue('');
+            }}
+            disabled={savingDate}
+          >
+            <X />
+          </IconButton>
+        </div>
+      );
+    }
+    return (
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => startEditDate(rel)}
+          title="Qo'shilgan sanani tahrirlash"
+          className="tabular rounded-md px-1 py-0.5 text-[13px] text-[var(--foreground)] underline-offset-4 hover:underline"
+        >
+          {formatDate(rel.joined_date)}
+        </button>
+        {sortedLessons.length > 0 && (
+          <IconButton
+            label="Birinchi dars sanasiga o'rnatish"
+            onClick={() => requestSetFirstLesson(rel)}
+          >
+            <CalendarClock />
+          </IconButton>
+        )}
+      </div>
+    );
+  };
+
+  const renderRowActions = (rel: RosterRow) => {
+    const s = rel.student;
+    if (!s) return null;
+    return (
+      <>
+        <IconButton label="Boshqa guruhga ko'chirish" onClick={() => openTransfer(rel)}>
+          <ArrowRightLeft />
+        </IconButton>
+        <IconButton
+          label="Guruhdan chiqarish"
+          tone="bad"
+          onClick={() => setRemoveTarget({
+            relationId: Number(rel.id),
+            studentId: studentIdOf(rel),
+            studentName: `${s.first_name} ${s.last_name}`,
+          })}
+        >
+          <UserMinus />
+        </IconButton>
+      </>
+    );
+  };
+
+  const renderPayment = (rel: RosterRow) => (
+    <PaymentStatusView summary={paymentByStudent.get(studentIdOf(rel))} loading={paymentLoading} />
+  );
+
+  const teacherBlocks = [
+    { label: "Asosiy o'qituvchi", teacher: group.mainTeacher },
+    { label: "Yordamchi o'qituvchi", teacher: group.supportTeacher },
+  ].filter((x) => !!x.teacher);
+
+  const renderPager = () => (
+    totalFiltered > PAGE_SIZE ? (
+      <Pager
+        page={safePage}
+        totalPages={totalPages}
+        onPage={(p) => setPage(p)}
+        summary={`${startIndex + 1}–${Math.min(startIndex + PAGE_SIZE, totalFiltered)} / ${totalFiltered}`}
+      />
+    ) : null
+  );
+
   return (
     <Layout>
-      <div className="w-full min-h-[calc(100vh-80px)] bg-gradient-to-br from-gray-50 to-white">
-        <div className="w-full h-full p-6 md:p-8 lg:p-10">
-          <div className="max-w-[1600px] mx-auto space-y-7">
-
-            {/* Back + Actions */}
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <Button variant="ghost" asChild className="hover:bg-blue-50 text-gray-600 hover:text-blue-600 h-9 text-sm -ml-2">
-                <Link href="/groups">
-                  <ArrowLeft className="h-4 w-4 mr-1.5" /> Guruhlar ro'yxati
+      <PageShell>
+        <PageHeader
+          title={group.name}
+          count={`#${group.id}`}
+          subtitle={(
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Link href="/groups" className="inline-flex items-center gap-1 font-medium text-[var(--accent-ink)] hover:underline">
+                <ArrowLeft className="size-3.5" /> Guruhlar
+              </Link>
+              {levelLabel && (<><span className="text-[var(--faint)]">·</span><span>{levelLabel}</span></>)}
+              <span className="text-[var(--faint)]">·</span>
+              <span>{branchLabel}</span>
+              <span className="text-[var(--faint)]">·</span>
+              <span>{formatDate(group.created_at)}</span>
+            </span>
+          )}
+          actions={(
+            <>
+              {closed && <Chip tone="neutral" dot>Yopilgan</Chip>}
+              {!closed && (
+                <Button size="sm" onClick={() => setShowAddModal(true)}>
+                  <UserPlus /> Student qo'shish
+                </Button>
+              )}
+              <Button size="sm" variant="outline" asChild>
+                <Link href={`/groups/${groupId}/edit`}>
+                  <Pencil /> Tahrirlash
                 </Link>
               </Button>
-              <div className="flex items-center gap-3">
-                <Button onClick={() => setShowAddModal(true)}
-                  className="bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white shadow-md h-10 text-sm">
-                  <UserPlus className="h-4 w-4 mr-1.5" /> Student qo'shish
+              {!closed && (
+                <Button size="sm" variant="outline" onClick={openCloseDialog} className="text-[var(--bad)]">
+                  <XCircle /> Guruhni yopish
                 </Button>
-                <Button asChild
-                  className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white shadow-md h-10 text-sm">
-                  <Link href={`/groups/${group.id}/edit`}>
-                    <Edit className="h-4 w-4 mr-1.5" /> Tahrirlash
-                  </Link>
-                </Button>
-                {!group.closed_at && (
-                  <Button onClick={() => setShowCloseGroup(true)}
-                    className="bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white shadow-md h-10 text-sm">
-                    <XCircle className="h-4 w-4 mr-1.5" /> Guruhni yopish
-                  </Button>
-                )}
-              </div>
-            </div>
+              )}
+            </>
+          )}
+        />
 
-            {/* Banner */}
-            <Card className="border-0 rounded-2xl shadow-lg overflow-hidden">
-              <div className="relative h-56 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600">
-                <div className="absolute inset-0 flex items-center justify-center opacity-[0.05]">
-                  <School className="h-48 w-48 text-white" />
-                </div>
-                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
-                <div className="absolute bottom-0 left-0 right-0 p-8">
-                  <div className="flex items-start justify-between">
+        <Stats
+          items={[
+            { label: 'Studentlar', value: activeTotal, icon: Users, tone: 'ok', hint: statStudentHint },
+            { label: 'Darslar', value: totalLessons, icon: BookOpen, tone: 'accent', hint: `${upcomingLessons.length} kelgusi` },
+            {
+              label: 'Guruh narxi',
+              value: Number(group.monthly_price || 0) > 0 ? formatSum(group.monthly_price) : '—',
+              icon: Wallet,
+              tone: 'violet',
+              hint: Number(group.monthly_price || 0) > 0 ? "so'm / oy" : 'Belgilanmagan',
+            },
+            {
+              label: 'Xona',
+              value: room ? `${occupied}${capacity > 0 ? `/${capacity}` : ''}` : '—',
+              icon: DoorOpen,
+              tone: 'teal',
+              hint: room ? (capacity > 0 ? "band / sig'im" : "sig'im belgilanmagan") : 'Biriktirilmagan',
+            },
+          ]}
+        />
+
+        <Panel>
+          <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] px-3 py-3 md:px-4">
+            <Segmented<TabKey>
+              id={`group-tab-${groupId}`}
+              value={activeTab}
+              onChange={handleTabChange}
+              options={tabOptions}
+              className="min-w-0 max-w-full"
+            />
+            <div className="ml-auto flex items-center gap-1">
+              {refreshing && <Loader2 className="size-4 animate-spin text-[var(--faint)]" />}
+              <IconButton label="Guruhni yangilash" onClick={() => void handleManualRefresh()} disabled={refreshing}>
+                <RefreshCw className={refreshing ? 'animate-spin' : ''} />
+              </IconButton>
+            </div>
+          </div>
+
+          {activeTab === 'overview' && (
+            <div className="divide-y divide-[var(--border)]">
+              <div className="grid gap-6 p-4 sm:grid-cols-2 md:p-5">
+                <section>
+                  <SectionTitle>O'qituvchilar</SectionTitle>
+                  {teacherBlocks.length === 0 ? (
+                    <p className="mt-3 text-[13px] text-[var(--muted-foreground)]">O'qituvchi biriktirilmagan</p>
+                  ) : (
+                    <div className="mt-4 space-y-5">
+                      {teacherBlocks.map(({ label, teacher }) => {
+                        const t = teacher!;
+                        return (
+                          <div key={`${label}-${t.id}`}>
+                            <p className="mb-2 text-[12.5px] font-medium text-[var(--muted-foreground)]">{label}</p>
+                            <Person
+                              src={t.photo}
+                              first={t.first_name}
+                              last={t.last_name}
+                              seed={t.id}
+                              size={40}
+                              sub={`ID #${t.id}`}
+                            />
+                            <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 pl-[52px]">
+                              <Meta icon={Mail}>{t.gmail || '—'}</Meta>
+                              <Meta icon={Phone}>{formatPhoneUz(t.phone_number)}</Meta>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+
+                <section>
+                  <SectionTitle>Xona</SectionTitle>
+                  {!room ? (
+                    <div className="mt-4 flex items-center gap-3 rounded-[14px] border border-dashed border-[var(--border)] px-3.5 py-4 text-[13px] text-[var(--muted-foreground)]">
+                      <DoorOpen className="size-4 text-[var(--faint)]" />
+                      Xona biriktirilmagan
+                    </div>
+                  ) : (
+                    <div className="mt-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-[15px] font-semibold text-[var(--foreground)]">{room.name}</p>
+                          <div className="mt-1"><Meta icon={Hash}>Xona ID {room.id}</Meta></div>
+                        </div>
+                        <Chip tone={capacity > 0 && occupied > capacity ? 'bad' : 'neutral'}>
+                          {capacity > 0 ? `${occupied}/${capacity} band` : `${occupied} student`}
+                        </Chip>
+                      </div>
+                      <div className="mt-4 h-2 overflow-hidden rounded-full bg-[var(--muted)]">
+                        <div
+                          className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-500"
+                          style={{ width: `${occupancyPct}%` }}
+                        />
+                      </div>
+                      <div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1 text-[12.5px] text-[var(--muted-foreground)]">
+                        <span>Sig'imi: <span className="tabular font-medium text-[var(--foreground)]">{capacity || '—'}</span></span>
+                        <span>Band: <span className="tabular font-medium text-[var(--foreground)]">{occupied}</span></span>
+                        <span>Bo'sh: <span className="tabular font-medium text-[var(--foreground)]">{available}</span></span>
+                      </div>
+                    </div>
+                  )}
+                </section>
+              </div>
+
+              <div className="p-4 md:p-5">
+                <SectionTitle>Guruh ma'lumotlari</SectionTitle>
+                <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 lg:grid-cols-4">
+                  <div>
+                    <dt className="text-[12.5px] text-[var(--muted-foreground)]">Daraja</dt>
+                    <dd className="mt-1 text-[14px] font-medium text-[var(--foreground)]">{levelLabel || '—'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[12.5px] text-[var(--muted-foreground)]">Filial</dt>
+                    <dd className="mt-1 text-[14px] font-medium text-[var(--foreground)]">{branchLabel}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[12.5px] text-[var(--muted-foreground)]">Yaratilgan</dt>
+                    <dd className="mt-1 text-[14px] font-medium tabular text-[var(--foreground)]">{formatDateTime(group.created_at)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[12.5px] text-[var(--muted-foreground)]">Yangilangan</dt>
+                    <dd className="mt-1 text-[14px] font-medium tabular text-[var(--foreground)]">{formatDateTime(group.updated_at)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[12.5px] text-[var(--muted-foreground)]">Holat</dt>
+                    <dd className="mt-1"><Chip tone={closed ? 'neutral' : 'ok'} dot>{closed ? 'Yopilgan' : 'Faol'}</Chip></dd>
+                  </div>
+                  {closed && (
                     <div>
-                      <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">
-                        {group.name}
-                        {group.closed_at && (
-                          <Badge className="ml-3 bg-red-500/80 text-white border-0 text-sm px-3 py-1 align-middle">
-                            <XCircle className="h-4 w-4 mr-1" /> Yopilgan
-                          </Badge>
-                        )}
-                      </h1>
-                      <div className="flex items-center gap-3 text-white/70 text-sm flex-wrap">
-                        <span className="flex items-center gap-1.5">
-                          <Hash className="h-3.5 w-3.5" /> ID: {group.id}
-                        </span>
-                        <span className="w-1 h-1 rounded-full bg-white/40" />
-                        <span className="flex items-center gap-1.5">
-                          <CalendarDays className="h-3.5 w-3.5" /> Yaratilgan: {formatDate(group.created_at)}
-                        </span>
-                        {group.closed_at && (
-                          <>
-                            <span className="w-1 h-1 rounded-full bg-white/40" />
-                            <span className="flex items-center gap-1.5">
-                              <XCircle className="h-3.5 w-3.5" /> Yopilgan: {formatDate(group.closed_at)}
-                            </span>
-                          </>
-                        )}
-                      </div>
+                      <dt className="text-[12.5px] text-[var(--muted-foreground)]">Yopilgan sana</dt>
+                      <dd className="mt-1 text-[14px] font-medium tabular text-[var(--foreground)]">{formatDate(group.closed_at)}</dd>
                     </div>
+                  )}
+                  <div>
+                    <dt className="text-[12.5px] text-[var(--muted-foreground)]">Studentlar</dt>
+                    <dd className="mt-1 text-[14px] font-medium text-[var(--foreground)]">
+                      <span className="tabular">{activeTotal}</span> faol<span className="text-[var(--faint)]"> · </span><span className="tabular">{leftTotal}</span> chiqgan
+                    </dd>
                   </div>
-                </div>
+                  <div>
+                    <dt className="text-[12.5px] text-[var(--muted-foreground)]">Darslar</dt>
+                    <dd className="mt-1 text-[14px] font-medium text-[var(--foreground)]"><span className="tabular">{totalLessons}</span> ta</dd>
+                  </div>
+                  {parityOfGroup && (
+                    <div>
+                      <dt className="text-[12.5px] text-[var(--muted-foreground)]">Kun tartibi</dt>
+                      <dd className="mt-1 text-[14px] font-medium text-[var(--foreground)]">{PARITY_LABEL[parityOfGroup] || parityOfGroup}</dd>
+                    </div>
+                  )}
+                  {dayType && (
+                    <div>
+                      <dt className="text-[12.5px] text-[var(--muted-foreground)]">Kun turi</dt>
+                      <dd className="mt-1 text-[14px] font-medium text-[var(--foreground)]">
+                        {dayType}{group.day_note ? ` · ${group.day_note}` : ''}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
               </div>
-            </Card>
-
-            {/* Stats */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-5">
-              {[
-                { label: 'Studentlar', value: activeRelations.length, icon: Users, gradient: 'from-blue-500 to-blue-600', bg: 'bg-blue-50', border: 'border-blue-100/50' },
-                { label: 'Darslar', value: sortedLessons.length, icon: BookOpen, gradient: 'from-amber-500 to-amber-600', bg: 'bg-amber-50', border: 'border-amber-100/50' },
-                { label: 'Kelgusi dars', value: upcomingLessons.length, icon: Clock3, gradient: 'from-emerald-500 to-emerald-600', bg: 'bg-emerald-50', border: 'border-emerald-100/50' },
-                { label: "Xona sig'imi", value: group?.room ? `${group.room.occupied_seats}/${group.room.capacity}` : '-', icon: DoorOpen, gradient: 'from-purple-500 to-purple-600', bg: 'bg-purple-50', border: 'border-purple-100/50' },
-              ].map((stat, idx) => (
-                <Card key={idx} className={`border ${stat.border} ${stat.bg}/80 shadow-md rounded-xl`}>
-                  <CardContent className="p-5">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-xs text-gray-500 font-medium mb-0.5">{stat.label}</p>
-                        <p className="text-2xl font-bold text-gray-900">{stat.value}</p>
-                      </div>
-                      <div className={`p-3 bg-gradient-to-br ${stat.gradient} rounded-xl shadow-md`}>
-                        <stat.icon className="h-5 w-5 text-white" />
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
             </div>
+          )}
 
-            {/* Tabs */}
-            <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
-              <TabsList className="bg-white/90 border border-gray-200/80 p-1.5 rounded-xl shadow-sm overflow-x-auto flex-nowrap gap-1.5">
-                {[
-                  { value: 'overview', icon: Layers, label: 'Umumiy' },
-                  { value: 'students', icon: Users, label: `Studentlar (${activeRelations.length})` },
-                  { value: 'lessons', icon: BookOpen, label: `Darslar (${sortedLessons.length})` },
-                  { value: 'attendance', icon: CheckCircle, label: 'Davomat' },
-                ].map(tab => (
-                  <TabsTrigger key={tab.value} value={tab.value}
-                    className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-blue-600 data-[state=active]:to-indigo-600 data-[state=active]:text-white rounded-lg text-xs sm:text-sm h-9 px-3 sm:px-4 whitespace-nowrap transition-all duration-200">
-                    <tab.icon className="h-4 w-4 mr-1.5" />
-                    {tab.label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-
-              {/* ==================== OVERVIEW TAB ==================== */}
-              <TabsContent value="overview" className="space-y-6">
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  {/* Main Teacher */}
-                  <Card className="border border-gray-200/80 bg-white/95 backdrop-blur-sm shadow-md rounded-xl overflow-hidden">
-                    <div className="bg-gradient-to-r from-blue-600 to-blue-700 px-6 py-4">
-                      <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-                        <UserCheck className="h-5 w-5" /> Asosiy o'qituvchi
-                      </h3>
-                    </div>
-                    <CardContent className="p-6">
-                      {group.mainTeacher ? (
-                        <div className="flex items-center gap-5">
-                          <Avatar className="h-16 w-16 border-2 border-blue-100 shadow-md">
-                            <AvatarImage src={group.mainTeacher.photo || ''} />
-                            <AvatarFallback className="bg-gradient-to-br from-blue-500 to-indigo-600 text-white font-bold text-base">
-                              {getInitials(group.mainTeacher.first_name, group.mainTeacher.last_name)}
-                            </AvatarFallback>
-                          </Avatar>
-                          <div className="min-w-0 flex-1">
-                            <h4 className="font-semibold text-gray-900 text-base">
-                              {group.mainTeacher.first_name} {group.mainTeacher.last_name}
-                            </h4>
-                            <p className="text-xs text-gray-400 mt-0.5">ID: {group.teacher_id}</p>
-                            <div className="mt-3 space-y-1.5">
-                              <div className="flex items-center gap-2 text-sm text-gray-600">
-                                <Mail className="h-3.5 w-3.5 text-gray-400 flex-shrink-0" />
-                                <span className="truncate">{group.mainTeacher.gmail}</span>
-                              </div>
-                              <div className="flex items-center gap-2 text-sm text-gray-600">
-                                <Phone className="h-3.5 w-3.5 text-gray-400 flex-shrink-0" />
-                                <span>{formatPhone(group.mainTeacher.phone_number) || "Ko'rsatilmagan"}</span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2.5 text-gray-400 py-4">
-                          <div className="p-2 bg-gray-100 rounded-lg"><XCircle className="h-5 w-5" /></div>
-                          <span className="text-sm">Biriktirilmagan</span>
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-
-                  {/* Support Teacher */}
-                  <Card className="border border-gray-200/80 bg-white/95 backdrop-blur-sm shadow-md rounded-xl overflow-hidden">
-                    <div className="bg-gradient-to-r from-indigo-600 to-indigo-700 px-6 py-4">
-                      <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-                        <Users className="h-5 w-5" /> Yordamchi o'qituvchi
-                      </h3>
-                    </div>
-                    <CardContent className="p-6">
-                      {group.supportTeacher ? (
-                        <div className="flex items-center gap-5">
-                          <Avatar className="h-16 w-16 border-2 border-indigo-100 shadow-md">
-                            <AvatarImage src={group.supportTeacher.photo || ''} />
-                            <AvatarFallback className="bg-gradient-to-br from-indigo-500 to-purple-600 text-white font-bold text-base">
-                              {getInitials(group.supportTeacher.first_name, group.supportTeacher.last_name)}
-                            </AvatarFallback>
-                          </Avatar>
-                          <div className="min-w-0 flex-1">
-                            <h4 className="font-semibold text-gray-900 text-base">
-                              {group.supportTeacher.first_name} {group.supportTeacher.last_name}
-                            </h4>
-                            <p className="text-xs text-gray-400 mt-0.5">ID: {group.support_teacher_id}</p>
-                            <div className="mt-3 space-y-1.5">
-                              <div className="flex items-center gap-2 text-sm text-gray-600">
-                                <Mail className="h-3.5 w-3.5 text-gray-400 flex-shrink-0" />
-                                <span className="truncate">{group.supportTeacher.gmail}</span>
-                              </div>
-                              <div className="flex items-center gap-2 text-sm text-gray-600">
-                                <Phone className="h-3.5 w-3.5 text-gray-400 flex-shrink-0" />
-                                <span>{formatPhone(group.supportTeacher.phone_number) || "Ko'rsatilmagan"}</span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2.5 text-gray-400 py-4">
-                          <div className="p-2 bg-gray-100 rounded-lg"><XCircle className="h-5 w-5" /></div>
-                          <span className="text-sm">Biriktirilmagan</span>
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  {/* Room */}
-                  <Card className="border border-gray-200/80 bg-white/95 backdrop-blur-sm shadow-md rounded-xl overflow-hidden">
-                    <div className="bg-gradient-to-r from-teal-600 to-teal-700 px-6 py-4">
-                      <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-                        <DoorOpen className="h-5 w-5" /> Xona ma'lumotlari
-                      </h3>
-                    </div>
-                    <CardContent className="p-6">
-                      {group.room ? (
-                        <div className="space-y-5">
-                          <div className="flex items-center gap-4">
-                            <div className="p-3 bg-teal-50 rounded-xl border border-teal-100">
-                              <MapPin className="h-6 w-6 text-teal-600" />
-                            </div>
-                            <div>
-                              <h4 className="font-bold text-gray-900 text-base">{group.room.name}</h4>
-                              <p className="text-xs text-gray-400">ID: {group.room_id}</p>
-                            </div>
-                          </div>
-                          <div className="grid grid-cols-3 gap-4 pt-4 border-t border-gray-100">
-                            <div className="text-center p-4 bg-gray-50 rounded-xl">
-                              <p className="text-[11px] text-gray-500 font-medium">Sig'imi</p>
-                              <p className="text-xl font-bold text-gray-900">{group.room.capacity}</p>
-                            </div>
-                            <div className="text-center p-4 bg-amber-50 rounded-xl border border-amber-100/50">
-                              <p className="text-[11px] text-amber-600 font-medium">Band</p>
-                              <p className="text-xl font-bold text-amber-700">{group.room.occupied_seats}</p>
-                            </div>
-                            <div className="text-center p-4 bg-emerald-50 rounded-xl border border-emerald-100/50">
-                              <p className="text-[11px] text-emerald-600 font-medium">Bo'sh</p>
-                              <p className="text-xl font-bold text-emerald-700">{group.room.capacity - group.room.occupied_seats}</p>
-                            </div>
-                          </div>
-                          {group.room.capacity > 0 && (
-                            <div className="w-full bg-gray-100 rounded-full h-3 overflow-hidden">
-                              <div
-                                className="bg-gradient-to-r from-emerald-500 via-amber-500 to-red-500 h-3 rounded-full transition-all duration-500"
-                                style={{ width: `${Math.min((group.room.occupied_seats / group.room.capacity) * 100, 100)}%` }}
-                              />
-                            </div>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2.5 text-gray-400 py-4">
-                          <div className="p-2 bg-gray-100 rounded-lg"><XCircle className="h-5 w-5" /></div>
-                          <span className="text-sm">Xona biriktirilmagan</span>
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-
-                  {/* Additional Info */}
-                  <Card className="border border-gray-200/80 bg-white/95 backdrop-blur-sm shadow-md rounded-xl overflow-hidden">
-                    <div className="bg-gradient-to-r from-gray-700 to-gray-800 px-6 py-4">
-                      <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-                        <Layers className="h-5 w-5" /> Qo'shimcha ma'lumotlar
-                      </h3>
-                    </div>
-                    <CardContent className="p-6">
-                      <div className="grid grid-cols-2 gap-5">
-                        {[
-                          { label: 'Yaratilgan vaqt', value: formatDate(group.created_at), icon: Calendar, color: 'text-blue-600 bg-blue-50' },
-                          { label: 'Yangilangan vaqt', value: formatDate(group.updated_at), icon: Clock, color: 'text-amber-600 bg-amber-50' },
-                          { label: 'Studentlar soni', value: `${activeRelations.length} ta`, icon: Users, color: 'text-emerald-600 bg-emerald-50' },
-                          { label: 'Darslar soni', value: `${sortedLessons.length} ta`, icon: BookOpen, color: 'text-purple-600 bg-purple-50' },
-                        ].map((item, idx) => (
-                          <div key={idx} className="p-4 bg-gray-50 rounded-xl border border-gray-100/50">
-                            <p className="text-[11px] font-medium text-gray-500 mb-1.5">{item.label}</p>
-                            <p className="text-sm font-semibold text-gray-900 flex items-center gap-1.5">
-                              <span className={`p-1.5 rounded ${item.color}`}><item.icon className="h-3.5 w-3.5" /></span>
-                              {item.value}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    </CardContent>
-                  </Card>
-                </div>
-              </TabsContent>
-
-              {/* ==================== STUDENTS TAB ==================== */}
-              <TabsContent value="students" className="space-y-6">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                  {[
-                    { label: 'Faol studentlar', value: paymentData.length, color: 'emerald', border: 'border-emerald-100/50', bg: 'bg-emerald-50' },
-                    { label: 'Chiqib ketganlar', value: groupStudents.filter(r => r.left_date).length, color: 'gray', border: 'border-gray-200', bg: 'bg-gray-50' },
-                    { label: 'Jami (tarix)', value: groupStudents.length, color: 'blue', border: 'border-blue-100/50', bg: 'bg-blue-50' },
-                    { label: "To'lov (oylik)", value: `${paymentData.filter(p => p.status === 'paid').length}/${paymentData.length}`, color: 'emerald', border: 'border-emerald-100/50', bg: 'bg-emerald-50' },
-                  ].map((stat, idx) => (
-                    <Card key={idx} className={`border ${stat.border} ${stat.bg}/80 shadow-md rounded-xl`}>
-                      <CardContent className="p-5 text-center">
-                        <p className={`text-2xl font-bold text-${stat.color}-700`}>{stat.value}</p>
-                        <p className="text-xs text-gray-500 mt-0.5">{stat.label}</p>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-
-                {/* Payment filter bar */}
-                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-5 bg-amber-50/80 border border-amber-200/80 rounded-xl shadow-md">
-                  <Wallet className="h-6 w-6 text-amber-600 flex-shrink-0" />
-                  <span className="text-sm text-amber-800 flex-1">
-                    {group?.monthly_price
-                      ? `Guruh narxi: ${group.monthly_price.toLocaleString()} so'm`
-                      : 'Guruh narxi belgilanmagan'}
-                    {paymentData.some(p => p.effective_price && p.effective_price !== p.monthly_price) ? ' | Proratsiya faol' : ''}
-                    {paymentData.length > 0 && ` | ${paymentData.filter(p => p.status === 'paid').length}/${paymentData.length} to'ladi`}
+          {activeTab === 'students' && (
+            <>
+              <div className="space-y-2.5 border-b border-[var(--border)] px-3 py-3 md:px-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Segmented<StudentScope>
+                    id={`student-scope-${groupId}`}
+                    value={scope}
+                    onChange={setScope}
+                    options={scopeOptions}
+                  />
+                  <SearchField
+                    value={studentSearch}
+                    onChange={setStudentSearch}
+                    placeholder="Ism, familiya, telefon, email…"
+                    className="w-full sm:w-[228px]"
+                  />
+                  {scope === 'active' && (
+                    <>
+                      <Select value={payFilter} onValueChange={(v) => setPayFilter(v as PaymentFilter)}>
+                        <SelectTrigger className="h-9 w-[152px] rounded-[11px] px-3 text-[13px]" aria-label="To'lov holati">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {payFilterOptions.map((o) => (
+                            <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Select value={String(payMonth)} onValueChange={(v) => setPayMonth(Number(v))}>
+                        <SelectTrigger className="h-9 w-[116px] rounded-[11px] px-3 text-[13px]" aria-label="Oy">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {MONTH_OPTIONS.map((m) => (
+                            <SelectItem key={m.value} value={String(m.value)}>{m.label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Select value={String(payYear)} onValueChange={(v) => setPayYear(Number(v))}>
+                        <SelectTrigger className="h-9 w-[92px] rounded-[11px] px-3 text-[13px]" aria-label="Yil">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {yearOptions.map((y) => (
+                            <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void handleCheckReminders()}
+                        disabled={reminderLoading || activeTotal === 0}
+                        className="h-9 rounded-[11px] text-[12.5px]"
+                      >
+                        {reminderLoading ? <Loader2 className="animate-spin" /> : <Bell />}
+                        3 dars eslatmasi
+                      </Button>
+                    </>
+                  )}
+                  <span className="tabular ml-auto flex items-center gap-1.5 text-[12.5px] text-[var(--muted-foreground)]">
+                    {rosterBusy && <Loader2 className="size-3.5 animate-spin" />}
+                    {scope === 'active' && !paymentLoading && (
+                      <>
+                        To'lov: <span className="font-medium text-[var(--foreground)]">{paidCount}/{activeTotal}</span> to'lagan
+                        {prorationActive && <><span className="text-[var(--faint)]">·</span> Proratsiya faol</>}
+                      </>
+                    )}
+                    {scope === 'active' && paymentLoading && <><Loader2 className="size-3.5 animate-spin" /> To'lov yuklanmoqda…</>}
                   </span>
-                  <div className="flex items-center gap-2">
-                    <select value={payMonth} onChange={e => setPayMonth(Number(e.target.value))}
-                      className="h-9 text-sm border border-amber-300 rounded-lg bg-white px-3 focus:ring-2 focus:ring-amber-400 focus:border-amber-400 outline-none">
-                      {monthNames.map((n, i) => <option key={i + 1} value={i + 1}>{n}</option>)}
-                    </select>
-                    <select value={payYear} onChange={e => setPayYear(Number(e.target.value))}
-                      className="h-9 text-sm border border-amber-300 rounded-lg bg-white px-3 focus:ring-2 focus:ring-amber-400 focus:border-amber-400 outline-none">
-                      {[now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1].map(y => <option key={y} value={y}>{y}</option>)}
-                    </select>
-                  </div>
-                  <Button size="sm" onClick={async () => {
-                    try {
-                      const res = await paymentsApi.checkReminders(groupId);
-                      toast.success(`${res.sent} ta studentga eslatma yuborildi`);
-                      if (res.total_unpaid > 0 && res.sent === 0) toast('Hamma to\'lov qilgan');
-                    } catch { toast.error('Xatolik'); }
-                  }} className="bg-amber-600 hover:bg-amber-700 text-white h-9 text-xs shadow-md">
-                    <Bell className="h-4 w-4 mr-1" /> 3 dars eslatmasi
-                  </Button>
                 </div>
-
-                {/* Active students */}
-                <Card className="border border-gray-200/80 bg-white/95 backdrop-blur-sm shadow-md rounded-xl overflow-hidden">
-                  <div className="bg-gradient-to-r from-emerald-600 to-green-700 px-6 py-4 flex items-center justify-between">
-                    <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-                      <Users className="h-5 w-5" /> Faol studentlar ({paymentData.length})
-                    </h3>
-                    <Button onClick={() => setShowAddModal(true)} size="sm"
-                      className="bg-white text-emerald-700 hover:bg-emerald-50 shadow-sm text-xs h-9">
-                      <UserPlus className="h-4 w-4 mr-1.5" /> Student qo'shish
+                {scope === 'active' && activeTotal > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[12.5px] text-[var(--muted-foreground)]">
+                      <CalendarRange className="size-3.5 text-[var(--faint)]" />
+                      Qo'shilgan sana (barchasi):
+                    </span>
+                    <Input
+                      type="date"
+                      value={bulkJoinDate}
+                      onChange={(e) => setBulkJoinDate(e.target.value)}
+                      className="h-8 w-[140px] px-2 text-[12.5px]"
+                      aria-label="Barcha studentlar uchun qo'shilgan sana"
+                    />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void handleBulkSetJoinDate()}
+                      disabled={bulkJoinDateLoading || !bulkJoinDate}
+                      className="h-8 rounded-[10px] px-3 text-[12.5px]"
+                    >
+                      {bulkJoinDateLoading && <Loader2 className="animate-spin" />}
+                      Qo'llash
                     </Button>
                   </div>
-                  <CardContent className="p-0">
-                    {studentsLoading ? (
-                      <div className="p-6 space-y-3">
-                        {[1,2,3].map(i => <Skeleton key={i} className="h-16 w-full rounded-lg" />)}
-                      </div>
-                    ) : paymentData.length === 0 ? (
-                      <div className="text-center py-20">
-                        <div className="inline-block p-5 bg-gradient-to-br from-gray-100 to-gray-200 rounded-full mb-4">
-                          <Users className="h-12 w-12 text-gray-400" />
-                        </div>
-                        <h4 className="text-lg font-semibold text-gray-700 mb-1">Faol studentlar mavjud emas</h4>
-                        <p className="text-sm text-gray-500 mb-5">Bu guruhga student qo'shilmagan yoki barchasi chiqib ketgan</p>
-                        <Button onClick={() => setShowAddModal(true)}
-                          className="bg-gradient-to-r from-emerald-600 to-green-600 text-white shadow-md h-10 text-sm">
-                          <UserPlus className="h-4 w-4 mr-1.5" /> Student qo'shish
-                        </Button>
-                      </div>
-                    ) : (
-                      <div className="overflow-x-auto">
-                        <div className="p-3 border-b border-gray-100">
-                          <Input
-                            placeholder="Ism, familiya yoki telefon raqam bilan qidirish..."
-                            value={studentSearch}
-                            onChange={e => setStudentSearch(e.target.value)}
-                            className="h-9 text-sm max-w-sm"
-                          />
-                        </div>
-                        {/* Ommaviy qo'shilgan sana o'rnatish */}
-                        <div className="px-3 py-2 bg-blue-50/80 border-b border-blue-100 flex items-center gap-3">
-                          <span className="text-xs font-medium text-blue-700 whitespace-nowrap">
-                            <Calendar className="h-3.5 w-3.5 inline mr-1" />
-                            Barcha studentlarga qo'shilgan sanani o'rnatish:
-                          </span>
-                          <Input type="date" value={bulkJoinDate}
-                            onChange={e => setBulkJoinDate(e.target.value)}
-                            className="h-7 w-[140px] text-xs rounded" />
-                          <Button size="sm" className="h-7 text-[11px] px-3 bg-blue-600 hover:bg-blue-700 text-white"
-                            onClick={handleBulkSetJoinDate} disabled={bulkJoinDateLoading}>
-                            {bulkJoinDateLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : 'Qo\'llash'}
-                          </Button>
-                        </div>
-                        <Table>
-                          <TableHeader className="bg-gray-50/80">
-                            <TableRow>
-                              <TableHead className="text-gray-500 font-semibold text-[11px] uppercase tracking-wider">#</TableHead>
-                              <TableHead className="text-gray-500 font-semibold text-[11px] uppercase tracking-wider">Student</TableHead>
-                              <TableHead className="text-gray-500 font-semibold text-[11px] uppercase tracking-wider">Yosh</TableHead>
-                              <TableHead className="text-gray-500 font-semibold text-[11px] uppercase tracking-wider">Telefon</TableHead>
-                              <TableHead className="text-gray-500 font-semibold text-[11px] uppercase tracking-wider">To'lov</TableHead>
-                              <TableHead className="text-gray-500 font-semibold text-[11px] uppercase tracking-wider">Qo'shilgan sana</TableHead>
-                              <TableHead className="text-right text-gray-500 font-semibold text-[11px] uppercase tracking-wider">Amallar</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {(() => {
-                              const search = studentSearch.toLowerCase().trim();
-                              const sorted = [...paymentData].sort((a, b) => {
-                                const al = (a.student?.last_name || '').toLowerCase();
-                                const bl = (b.student?.last_name || '').toLowerCase();
-                                if (al < bl) return -1;
-                                if (al > bl) return 1;
-                                const af = (a.student?.first_name || '').toLowerCase();
-                                const bf = (b.student?.first_name || '').toLowerCase();
-                                return af < bf ? -1 : af > bf ? 1 : 0;
-                              });
-                              const filtered = search
-                                ? sorted.filter(p => {
-                                    const fn = (p.student?.first_name || '').toLowerCase().replace(/[''`´"]/g, '');
-                                    const ln = (p.student?.last_name || '').toLowerCase().replace(/[''`´"]/g, '');
-                                    const fullName = `${fn} ${ln}`;
-                                    const reversedName = `${ln} ${fn}`;
-                                    const ph = (p.student?.phone_number || '').replace(/\D/g, '');
-                                    const cleanSearch = search.replace(/[''`´"]/g, '');
-                                    const searchDigits = cleanSearch.replace(/\D/g, '');
-                                    if (fullName.includes(cleanSearch)) return true;
-                                    if (reversedName.includes(cleanSearch)) return true;
-                                    const words = cleanSearch.split(/\s+/).filter(Boolean);
-                                    if (words.length >= 2) {
-                                      const allMatch = words.every(w => fn.includes(w) || ln.includes(w));
-                                      if (allMatch) return true;
-                                    }
-                                    if (searchDigits && ph.includes(searchDigits)) return true;
-                                    return fn.includes(cleanSearch) || ln.includes(cleanSearch);
-                                  })
-                                : sorted;
-                              return filtered.map((payItem, idx) => {
-                              const student = payItem.student;
-                              const relation = groupStudents.find(r => Number(r.student_id) === Number(student.id));
-                              const payStatus = payItem.status;
-                              const debt = payItem.debt;
-                              const overdueDays = payItem.overdue_days;
-                              return (
-                                <TableRow key={student.id} className="border-b border-gray-100 hover:bg-gradient-to-r hover:from-emerald-50/40 hover:to-green-50/40 transition-all duration-200 group">
-                                  <TableCell className="text-gray-400 font-mono text-sm py-4">{idx + 1}</TableCell>
-                                  <TableCell className="py-4">
-                                    <div className="flex items-center gap-3">
-                                      <Avatar className="h-10 w-10 border-2 border-gray-100 shadow-sm">
-                                        <AvatarImage src={relation?.student?.photo || ''} />
-                                        <AvatarFallback className="bg-gradient-to-br from-emerald-500 to-green-600 text-white text-[11px] font-bold">
-                                          {getInitials(student.first_name, student.last_name)}
-                                        </AvatarFallback>
-                                      </Avatar>
-                                      <div>
-                                        <Link href={`/students/${student.id}`}
-                                          className="font-medium text-gray-900 hover:text-blue-600 transition-colors text-sm">
-                                          {student.first_name} {student.last_name}
-                                        </Link>
-                                      </div>
-                                    </div>
-                                  </TableCell>
-                                  <TableCell className="text-gray-600 text-sm py-4">{relation?.student?.age ?? '-'} yosh</TableCell>
-                                  <TableCell className="text-gray-600 text-sm py-4">{formatPhone(student.phone_number)}</TableCell>
-                                  <TableCell className="py-4">
-                                    {paymentLoading ? (
-                                      <Loader2 className="h-4 w-4 animate-spin text-gray-400" />
-                                    ) : payStatus === 'paid' ? (
-                                      <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-xs font-medium px-3 py-1">
-                                        <CheckCircle className="h-3.5 w-3.5 mr-1" /> To'lagan
-                                      </Badge>
-                                    ) : payStatus === 'partial' ? (
-                                      <div className="flex flex-col items-start gap-0.5">
-                                        <Badge className="bg-amber-50 text-amber-700 border-amber-200 text-xs font-medium px-3 py-1">
-                                          <Clock className="h-3.5 w-3.5 mr-1" /> Qisman
-                                        </Badge>
-                                        <span className="text-[11px] text-amber-600 font-medium">
-                                          {Number(debt).toLocaleString()} so'm qarz
-                                          {overdueDays > 0 && ` | ${overdueDays} kun`}
-                                        </span>
-                                      </div>
-                                    ) : (
-                                      <div className="flex flex-col items-start gap-0.5">
-                                        <Badge className="bg-red-50 text-red-700 border-red-200 text-xs font-medium px-3 py-1">
-                                          <XCircle className="h-3.5 w-3.5 mr-1" /> To'lamagan
-                                        </Badge>
-                                        <span className="text-[11px] text-red-600 font-medium">
-                                          {Number(debt).toLocaleString()} so'm qarz
-                                          {overdueDays > 0 && ` | ${overdueDays} kun`}
-                                        </span>
-                                      </div>
-                                    )}
-                                  </TableCell>
-                                  <TableCell className="text-gray-600 text-sm py-4">
-                                    {editingDateStudentId === Number(student.id) ? (
-                                      <div className="flex items-center gap-1">
-                                        <Input type="date" value={editingDateValue}
-                                          onChange={e => setEditingDateValue(e.target.value)}
-                                          className="h-8 w-[140px] text-xs rounded-lg" />
-                                        <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-emerald-600"
-                                          onClick={() => handleSaveJoinedDate(relation!.id, Number(student.id))} disabled={savingDate}>
-                                          {savingDate ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle className="h-3.5 w-3.5" />}
-                                        </Button>
-                                        <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-gray-400"
-                                          onClick={() => setEditingDateStudentId(null)}>
-                                          <XCircle className="h-3.5 w-3.5" />
-                                        </Button>
-                                      </div>
-                                    ) : (
-                                      <div className="flex items-center gap-1">
-                                        <button className="text-xs text-gray-600 hover:text-blue-600 hover:underline cursor-pointer flex items-center gap-1"
-                                          onClick={() => {
-                                            if (relation) {
-                                              setEditingDateValue(relation.joined_date ? new Date(relation.joined_date).toISOString().split('T')[0] : '');
-                                              setEditingDateStudentId(Number(student.id));
-                                            }
-                                          }}>
-                                          {relation ? formatDate(relation.joined_date) : '-'}
-                                          <Pencil className="h-3.5 w-3.5 opacity-0 group-hover:opacity-100 transition-opacity" />
-                                        </button>
-                                        {sortedLessons.length > 0 && relation && (
-                                          <button onClick={() => {
-                                            const firstDate = new Date(sortedLessons[0].date).toISOString().split('T')[0];
-                                            setConfirmDateStudent({
-                                              relationId: relation.id,
-                                              studentId: Number(student.id),
-                                              studentName: `${student.first_name} ${student.last_name}`,
-                                              firstLessonDate: firstDate,
-                                            });
-                                          }}
-                                            className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-600 hover:bg-blue-100 border border-blue-200 opacity-0 group-hover:opacity-100 transition-opacity"
-                                            title="Birinchi dars sanasiga o'rnatish">
-                                            <Calendar className="h-3.5 w-3.5" />
-                                          </button>
-                                        )}
-                                      </div>
-                                    )}
-                                  </TableCell>
-                                  <TableCell className="text-right py-4 space-x-1">
-                                    <Button variant="ghost" size="sm"
-                                      className="text-blue-500 hover:text-blue-700 hover:bg-blue-50 h-9 w-9 p-0 rounded-lg"
-                                      onClick={() => {
-                                        setTransferStudentData({ id: Number(student.id), first_name: student.first_name, last_name: student.last_name });
-                                        setTransferTargetGroupId('');
-                                        setTransferTeacherId('');
-                                        setTransferTargetGroups([]);
-                                        setTransferTeachers([]);
-                                        setShowTransferModal(true);
-                                        loadTeachersAndGroups();
-                                      }}>
-                                      <Users className="h-4 w-4" />
-                                    </Button>
-                                    <Button variant="ghost" size="sm"
-                                      className="text-red-400 hover:text-red-600 hover:bg-red-50 h-9 w-9 p-0 rounded-lg"
-                                      onClick={async () => {
-                                        if (confirm(`${student.first_name} ${student.last_name} ni guruhdan chiqarasizmi?`)) {
-                                          try {
-                                            await groupStudentsApi.removeStudentFromGroup(groupId, student.id);
-                                            toast.success('Student guruhdan chiqarildi');
-                                            await fetchGroupStudents();
-                                          } catch { toast.error('Xatolik yuz berdi'); }
-                                        }
-                                      }}>
-                                      <Trash2 className="h-4 w-4" />
-                                    </Button>
-                                  </TableCell>
-                                </TableRow>
-                              );
-                            })})()}
-                          </TableBody>
-                        </Table>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-
-                {/* Left students */}
-                {groupStudents.filter(r => r.left_date).length > 0 && (
-                  <Card className="border border-gray-200/80 bg-white/95 backdrop-blur-sm shadow-md rounded-xl overflow-hidden">
-                    <div className="bg-gradient-to-r from-gray-400 to-gray-500 px-6 py-4">
-                      <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-                        <DoorOpen className="h-5 w-5" /> Chiqib ketgan studentlar ({groupStudents.filter(r => r.left_date).length})
-                      </h3>
-                    </div>
-                    <CardContent className="p-0">
-                      <div className="overflow-x-auto">
-                        <Table>
-                          <TableHeader className="bg-gray-50/80">
-                            <TableRow>
-                              <TableHead className="text-gray-500 font-semibold text-[11px] uppercase tracking-wider">#</TableHead>
-                              <TableHead className="text-gray-500 font-semibold text-[11px] uppercase tracking-wider">Student</TableHead>
-                              <TableHead className="text-gray-500 font-semibold text-[11px] uppercase tracking-wider">Telefon</TableHead>
-                              <TableHead className="text-gray-500 font-semibold text-[11px] uppercase tracking-wider">Qo'shilgan</TableHead>
-                              <TableHead className="text-gray-500 font-semibold text-[11px] uppercase tracking-wider">Chiqgan</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {(() => {
-                              const leftStudents = [...groupStudents].filter(r => r.left_date).sort((a, b) => {
-                                const al = (a.student?.last_name || '').toLowerCase();
-                                const bl = (b.student?.last_name || '').toLowerCase();
-                                if (al < bl) return -1;
-                                if (al > bl) return 1;
-                                const af = (a.student?.first_name || '').toLowerCase();
-                                const bf = (b.student?.first_name || '').toLowerCase();
-                                return af < bf ? -1 : af > bf ? 1 : 0;
-                              });
-                              return leftStudents.map((relation, idx) => {
-                              const student = relation.student;
-                              if (!student) return null;
-                              return (
-                                <TableRow key={student.id} className="border-b border-gray-100 bg-gray-50/30">
-                                  <TableCell className="text-gray-400 font-mono text-sm py-4">{idx + 1}</TableCell>
-                                  <TableCell className="py-4">
-                                    <div className="flex items-center gap-3">
-                                      <Avatar className="h-10 w-10 border-2 border-gray-200 opacity-60">
-                                        <AvatarImage src={student.photo || ''} />
-                                        <AvatarFallback className="bg-gray-200 text-gray-500 text-[11px] font-bold">
-                                          {getInitials(student.first_name, student.last_name)}
-                                        </AvatarFallback>
-                                      </Avatar>
-                                      <p className="font-medium text-gray-500 line-through text-sm">
-                                        {student.first_name} {student.last_name}
-                                      </p>
-                                    </div>
-                                  </TableCell>
-                                  <TableCell className="text-gray-400 text-sm py-4">{formatPhone(student.phone_number)}</TableCell>
-                                  <TableCell className="text-gray-400 text-sm py-4">{formatDate(relation.joined_date)}</TableCell>
-                                  <TableCell className="text-sm py-4">
-                                    <span className="inline-flex items-center gap-1 text-red-500 font-medium">
-                                      <DoorOpen className="h-3.5 w-3.5" /> {formatDate(relation.left_date!)}
-                                    </span>
-                                  </TableCell>
-                                </TableRow>
-                              );
-                            })})()}
-                          </TableBody>
-                        </Table>
-                      </div>
-                    </CardContent>
-                  </Card>
                 )}
-              </TabsContent>
+              </div>
 
-              {/* ==================== LESSONS TAB ==================== */}
-              <TabsContent value="lessons" className="space-y-6">
-                <Card className="border border-gray-200/80 bg-white/95 backdrop-blur-sm shadow-md rounded-xl overflow-hidden">
-                  <div className="bg-gradient-to-r from-amber-600 to-orange-700 px-6 py-4">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-                        <Calendar className="h-5 w-5" /> Darslar jadvali ({sortedLessons.length})
-                      </h3>
-                      <div className="flex items-center gap-2">
-                        {sortedLessons.length > 0 && (
-                          <Button onClick={() => setShowDeleteLessons(true)} size="sm" variant="outline"
-                            className="bg-red-500/20 text-white border-white/30 hover:bg-red-500/40 hover:text-white text-xs h-9">
-                            <Trash2 className="h-4 w-4 mr-1" /> Darslarni o'chirish
-                          </Button>
-                        )}
-                        <Button onClick={() => setShowGenerateLessons(true)} size="sm"
-                          className="bg-white text-amber-700 hover:bg-amber-50 shadow-sm text-xs h-9">
-                          <Plus className="h-4 w-4 mr-1" /> Darslar yaratish
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                  <CardContent className="p-6">
-                    {sortedLessons.length > 0 ? (
-                      <div className="space-y-6">
-                        {nextUpcomingLesson && (
-                          <div className="p-5 bg-gradient-to-r from-amber-50 to-orange-50 rounded-xl border border-amber-200/80">
-                            <h4 className="font-medium text-gray-800 text-sm mb-3 flex items-center gap-2">
-                              <div className="p-1.5 bg-amber-100 rounded"><Clock3 className="h-5 w-5 text-amber-600" /></div>
-                              Keyingi dars
-                            </h4>
-                            <div className="flex items-center gap-4">
-                              <div className="p-3 bg-white rounded-xl border border-amber-200 shadow-sm">
-                                <CalendarDays className="h-6 w-6 text-amber-600" />
-                              </div>
-                              <div>
-                                <p className="font-semibold text-gray-900 text-base">{formatDate(nextUpcomingLesson.date)}</p>
-                                <div className="flex items-center gap-2 text-sm text-gray-600 mt-1">
-                                  <Clock className="h-3.5 w-3.5" />
-                                  <span>{nextUpcomingLesson.start_time?.slice(0, 5) || nextUpcomingLesson.time?.slice(0, 5)}</span>
-                                  <span className="w-1 h-1 rounded-full bg-gray-300" />
-                                  <Badge className={
-                                    nextUpcomingLesson.parity === 'odd'
-                                      ? 'bg-amber-100 text-amber-700 border-amber-200 text-[11px] px-2 py-0.5'
-                                      : nextUpcomingLesson.parity === 'everyday'
-                                      ? 'bg-green-100 text-green-700 border-green-200 text-[11px] px-2 py-0.5'
-                                      : 'bg-gray-100 text-gray-700 border-gray-200 text-[11px] px-2 py-0.5'
-                                  }>
-                                    {nextUpcomingLesson.parity === 'odd' ? 'Toq hafta' : nextUpcomingLesson.parity === 'everyday' ? 'Har kuni' : 'Juft hafta'}
-                                  </Badge>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                          {sortedLessons.map((lesson) => {
-                            const lessonDate = new Date(lesson.date);
-                            const dateStr = lesson.date.split('T')[0];
-                            const isToday = dateStr === todayStr;
-                            const isPast = dateStr < todayStr;
-                            const dayOfWeek = lessonDate.toLocaleDateString('uz-UZ', { weekday: 'long' });
-                            return (
-                              <div key={lesson.id}
-                                className={`group relative rounded-xl border transition-all duration-300 overflow-hidden ${
-                                  isToday
-                                    ? 'border-emerald-400 bg-gradient-to-br from-emerald-50 to-white shadow-md ring-2 ring-emerald-400/30 scale-[1.02] z-10'
-                                    : isPast
-                                      ? 'border-gray-200 bg-white/80 hover:shadow-md hover:border-gray-300'
-                                      : 'border-gray-200 bg-white hover:shadow-lg hover:border-amber-300 hover:-translate-y-0.5'
-                                }`}>
-                                {/* Top accent bar */}
-                                <div className={`h-1.5 w-full ${
-                                  isToday
-                                    ? 'bg-gradient-to-r from-emerald-500 to-emerald-400'
-                                    : isPast
-                                      ? 'bg-gray-200'
-                                      : 'bg-gradient-to-r from-amber-500 to-orange-500'
-                                }`} />
-
-                                <div className="p-4">
-                                  {/* Date header */}
-                                  <div className="flex items-start justify-between mb-3">
-                                    <div className="flex items-center gap-2.5">
-                                      <div className={`flex flex-col items-center justify-center w-12 h-12 rounded-xl border-2 ${
-                                        isToday
-                                          ? 'bg-emerald-500 border-emerald-500 text-white'
-                                          : isPast
-                                            ? 'bg-gray-100 border-gray-200 text-gray-600'
-                                            : 'bg-amber-50 border-amber-200 text-amber-700'
-                                      }`}>
-                                        <span className="text-lg font-bold leading-none">{lessonDate.getDate()}</span>
-                                        <span className="text-[9px] font-medium mt-0.5 opacity-80">
-                                          {monthNames[lessonDate.getMonth()].slice(0, 3)}
-                                        </span>
-                                      </div>
-                                      <div>
-                                        <p className={`text-sm font-semibold ${isToday ? 'text-emerald-800' : 'text-gray-900'}`}>
-                                          {lessonDate.getDate()} {monthNames[lessonDate.getMonth()]}
-                                        </p>
-                                        <p className={`text-[11px] mt-0.5 ${isToday ? 'text-emerald-600' : 'text-gray-400'}`}>
-                                          {dayOfWeek}
-                                        </p>
-                                      </div>
-                                    </div>
-                                    {/* Today badge */}
-                                    {isToday && (
-                                      <div className="px-2 py-0.5 bg-emerald-500 text-white text-[10px] font-bold rounded-full shadow-sm">
-                                        Bugun
-                                      </div>
-                                    )}
-                                    {isPast && (
-                                      <div className="px-2 py-0.5 bg-gray-200 text-gray-500 text-[10px] font-medium rounded-full">
-                                        O'tgan
-                                      </div>
-                                    )}
-                                    {!isPast && !isToday && (
-                                      <div className="px-2 py-0.5 bg-amber-100 text-amber-700 text-[10px] font-medium rounded-full">
-                                        Kelasi
-                                      </div>
-                                    )}
-                                  </div>
-
-                                  {/* Divider */}
-                                  <div className={`h-px mb-3 ${isToday ? 'bg-emerald-200' : 'bg-gray-100'}`} />
-
-                                  {/* Info rows */}
-                                  <div className="space-y-2">
-                                    <div className="flex items-center gap-2 text-xs text-gray-600">
-                                      <Clock className={`h-3.5 w-3.5 ${isToday ? 'text-emerald-500' : 'text-gray-400'}`} />
-                                      <span className="font-medium">{lesson.start_time?.slice(0, 5) || lesson.time?.slice(0, 5)}{lesson.end_time ? ` - ${lesson.end_time.slice(0, 5)}` : ''}</span>
-                                    </div>
-
-                                    <div className="flex items-center gap-2 text-xs text-gray-600">
-                                      <DoorOpen className="h-3.5 w-3.5 text-gray-400" />
-                                      {lesson.room ? (
-                                        <span className="font-medium">{lesson.room.name}</span>
-                                      ) : lesson.room_id ? (
-                                        <span className="font-medium">Xona #{lesson.room_id}</span>
-                                      ) : (
-                                        <span className="text-gray-400">Xonasiz</span>
-                                      )}
-                                    </div>
-
-                                    <div className="flex items-center gap-2">
-                                      <div className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium ${
-                                        lesson.parity === 'odd'
-                                          ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                                          : lesson.parity === 'everyday'
-                                          ? 'bg-green-50 text-green-700 border border-green-200'
-                                          : 'bg-gray-100 text-gray-600 border border-gray-200'
-                                      }`}>
-                                        <Layers className="h-3 w-3" />
-                                        {lesson.parity === 'odd' ? 'Toq hafta' : lesson.parity === 'everyday' ? 'Har kuni' : 'Juft hafta'}
-                                      </div>
-                                    </div>
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="text-center py-16">
-                        <div className="inline-block p-5 bg-gradient-to-br from-amber-100 to-orange-100 rounded-full mb-4">
-                          <Calendar className="h-12 w-12 text-amber-500" />
-                        </div>
-                        <h4 className="text-lg font-semibold text-gray-700 mb-1">Darslar mavjud emas</h4>
-                        <p className="text-sm text-gray-500 mb-5">Bu guruhga hali dars qo'shilmagan</p>
-                        <Button onClick={() => setShowGenerateLessons(true)}
-                          className="bg-gradient-to-r from-amber-600 to-orange-600 text-white shadow-md h-10 text-sm">
-                          <Plus className="h-4 w-4 mr-1.5" /> Darslar yaratish
-                        </Button>
-                      </div>
+              {totalFiltered === 0 ? (
+                isFiltered ? (
+                  <EmptyState
+                    icon={Users}
+                    title="Student topilmadi"
+                    text="Qidiruv yoki filtrlarni o'zgartirib ko'ring."
+                  >
+                    <Button size="sm" variant="outline" onClick={resetFilters}>
+                      <X /> Filtrlarni tozalash
+                    </Button>
+                  </EmptyState>
+                ) : scope === 'active' ? (
+                  <EmptyState
+                    icon={Users}
+                    title="Hali student qo'shilmagan"
+                    text={closed ? "Guruh yopilgan, yangi student qo'shib bo'lmaydi." : "Guruhga birinchi studentni qo'shing."}
+                  >
+                    {!closed && (
+                      <Button size="sm" onClick={() => setShowAddModal(true)}>
+                        <UserPlus /> Student qo'shish
+                      </Button>
                     )}
-                  </CardContent>
-                </Card>
-              </TabsContent>
-
-              {/* ==================== ATTENDANCE TAB ==================== */}
-              <TabsContent value="attendance" className="space-y-6">
-                <Card className="border border-gray-200/80 bg-white/95 backdrop-blur-sm shadow-md rounded-xl overflow-hidden">
-                  <div className="bg-gradient-to-r from-emerald-600 to-teal-700 px-6 py-4">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-                        <CheckCircle className="h-5 w-5" /> Davomat jadvali
-                      </h3>
-                      <div className="flex items-center gap-3">
-                        <Button variant="ghost" size="sm"
-                          onClick={() => { setGridYear(prev => gridMonth === 0 ? prev - 1 : prev); setGridMonth(prev => prev === 0 ? 11 : prev - 1); }}
-                          className="text-white/80 hover:text-white hover:bg-white/10 h-9 w-9 p-0 rounded-lg">
-                          <ChevronLeft className="h-5 w-5" />
-                        </Button>
-                        <span className="text-white font-semibold text-sm min-w-[120px] text-center select-none">
-                          {monthNames[gridMonth]} {gridYear}
-                        </span>
-                        <Button variant="ghost" size="sm"
-                          onClick={() => { setGridYear(prev => gridMonth === 11 ? prev + 1 : prev); setGridMonth(prev => prev === 11 ? 0 : prev + 1); }}
-                          className="text-white/80 hover:text-white hover:bg-white/10 h-9 w-9 p-0 rounded-lg">
-                          <ChevronRight className="h-5 w-5" />
-                        </Button>
-                        <span className="w-px h-6 bg-white/30 mx-1" />
-                        <Button size="sm" onClick={() => { const d = new Date(); setGridYear(d.getFullYear()); setGridMonth(d.getMonth()); }}
-                          className="bg-white text-emerald-700 hover:bg-emerald-50 text-xs h-8 shadow-sm">
-                          <RefreshCw className="h-3.5 w-3.5 mr-1" /> Bugun
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                  <CardContent className="p-0">
-                    {activeRelations.length === 0 ? (
-                      <div className="text-center py-10 text-gray-500 text-sm">Bu guruhda studentlar mavjud emas</div>
-                    ) : gridLoading ? (
-                      <div className="flex items-center justify-center py-10">
-                        <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
-                        <span className="ml-2.5 text-gray-500 text-sm">Yuklanmoqda...</span>
-                      </div>
-                    ) : gridLessons.length === 0 ? (
-                      <div className="text-center py-16">
-                        <div className="inline-block p-5 bg-gradient-to-br from-gray-100 to-gray-200 rounded-full mb-4">
-                          <Calendar className="h-12 w-12 text-gray-400" />
-                        </div>
-                        <p className="text-gray-600 font-medium">Bu oyda darslar mavjud emas</p>
-                        <p className="text-sm text-gray-400 mt-1">Boshqa oyni tanlang yoki guruhga dars qo'shing</p>
-                      </div>
-                    ) : (
-                      <div className="overflow-x-auto" ref={gridRef}>
-                        <Table>
-                          <TableHeader className="bg-gray-50/80">
-                            <TableRow>
-                              <TableHead className="text-gray-500 font-semibold text-xs uppercase tracking-wider sticky left-0 bg-gray-50/80 z-10 min-w-[200px]">Student</TableHead>
-                              {gridLessons.map(lesson => {
-                                const d = new Date(lesson.date);
-                                const dayNum = d.getDate();
-                                const dayName = d.toLocaleDateString('uz-UZ', { weekday: 'short' });
-                                const isToday = lesson.date.split('T')[0] === todayStr;
-                                return (
-                                  <TableHead key={lesson.id}
-                                    className={`text-center text-xs p-1.5 min-w-[40px] font-medium ${isToday ? 'bg-emerald-100 text-emerald-800' : 'text-gray-500'}`}>
-                                    <div className="font-bold text-sm">{dayNum}</div>
-                                    <div className="text-[10px] font-normal opacity-70">{dayName}</div>
-                                  </TableHead>
-                                );
-                              })}
-                              <TableHead className="text-center text-gray-500 font-semibold text-xs min-w-[60px]">%</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {activeRelations.map(relation => {
-                              const student = relation.student!;
-                              let presentCount = 0;
-                              let totalCount = 0;
+                  </EmptyState>
+                ) : (
+                  <EmptyState
+                    icon={Users}
+                    title="Chiqib ketgan studentlar yo'q"
+                    text="Bu guruhdan chiqib ketgan studentlar topilmadi."
+                  />
+                )
+              ) : (
+                <div className={cn(rosterBusy && 'opacity-60 transition-opacity')}>
+                  {scope === 'active' ? (
+                    <>
+                      <div className="hidden overflow-x-auto lg:block">
+                        <table className="w-full min-w-[920px] text-left">
+                          <thead>
+                            <tr className="border-b border-[var(--border)] text-[12px] font-medium text-[var(--muted-foreground)]">
+                              <th className="w-12 px-4 py-2.5 font-medium">#</th>
+                              <th className="px-4 py-2.5 font-medium">Student</th>
+                              <th className="w-16 px-4 py-2.5 font-medium">Yosh</th>
+                              <th className="px-4 py-2.5 font-medium">Telefon</th>
+                              <th className="px-4 py-2.5 font-medium">To'lov</th>
+                              <th className="px-4 py-2.5 font-medium">Qo'shilgan sana</th>
+                              <th className="w-[104px] px-4 py-2.5 text-right font-medium">Amallar</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[var(--border)]">
+                            {pagedRows.map((rel, i) => {
+                              const s = rel.student!;
+                              const sid = studentIdOf(rel);
                               return (
-                                <TableRow key={student.id} className="border-b border-gray-100 hover:bg-gradient-to-r hover:from-emerald-50/30 hover:to-teal-50/30 transition-all duration-200">
-                                  <TableCell className="sticky left-0 bg-white z-10 font-medium text-gray-900 text-sm border-r border-gray-100">
-                                    <div className="flex items-center gap-3">
-                                      <Avatar className="h-8 w-8 border-2 border-gray-100 shadow-sm">
-                                        <AvatarFallback className="bg-gradient-to-br from-emerald-500 to-teal-600 text-white text-[10px] font-bold">
-                                          {getInitials(student.first_name, student.last_name)}
-                                        </AvatarFallback>
-                                      </Avatar>
-                                      <span className="truncate max-w-[140px] text-sm">{student.first_name} {student.last_name}</span>
-                                    </div>
-                                  </TableCell>
-                                  {gridLessons.map(lesson => {
-                                    const lessonDateStr = lesson.date.split('T')[0];
-                                    const isFuture = lessonDateStr > todayStr;
-                                    const joinDate = studentJoinDates[student.id];
-                                    const beforeJoin = joinDate ? lessonDateStr < joinDate : false;
-                                    const lessonAtt = gridAttendance[lesson.id];
-                                    const cell = lessonAtt ? lessonAtt[student.id] : undefined;
-                                    const isPresent = cell?.is_present === true;
-                                    const isAbsent = cell?.is_present === false;
-                                    const reasonText = cell?.reason;
-                                    if (cell !== undefined) totalCount++;
-                                    if (isPresent) presentCount++;
-                                    const isActive = activeCell?.lessonId === lesson.id && activeCell?.studentId === student.id;
-                                    const cellKey = `${lesson.id}-${student.id}`;
-                                    return (
-                                      <TableCell key={cellKey} className="text-center p-1 relative">
-                                        {beforeJoin ? (
-                                          <span className="text-gray-200 text-xs mx-auto block w-9 h-9 flex items-center justify-center select-none">&mdash;</span>
-                                        ) : isActive ? (
-                                          <div className="flex flex-col items-center gap-0.5">
-                                            <div className="flex items-center gap-1">
-                                              <button onClick={() => markGridAttendance(lesson.id, student.id, true)}
-                                                className="w-9 h-9 rounded-lg bg-emerald-500 text-white text-xs font-bold hover:bg-emerald-600 transition-colors shadow-md" title="Bor">B</button>
-                                              <button onClick={() => { setShowReasonInput(true); }}
-                                                className="w-9 h-9 rounded-lg bg-red-500 text-white text-xs font-bold hover:bg-red-600 transition-colors shadow-md" title="Yo'q">Y</button>
-                                            </div>
-                                            {showReasonInput && (
-                                              <div className="flex gap-1 mt-1">
-                                                <input type="text" value={cellReason}
-                                                  onChange={e => setCellReason(e.target.value)}
-                                                  placeholder="Sabab..."
-                                                  className="w-[90px] h-7 text-[11px] px-1.5 border border-gray-300 rounded outline-none focus:ring-1 focus:ring-blue-400"
-                                                  autoFocus
-                                                  onKeyDown={e => {
-                                                    if (e.key === 'Enter') markGridAttendance(lesson.id, student.id, false, cellReason || undefined);
-                                                    if (e.key === 'Escape') { setShowReasonInput(false); setCellReason(''); }
-                                                  }} />
-                                                <button onClick={() => markGridAttendance(lesson.id, student.id, false, cellReason || undefined)}
-                                                  className="h-7 px-2 text-[11px] bg-blue-500 text-white rounded hover:bg-blue-600">OK</button>
-                                              </div>
-                                            )}
-                                          </div>
-                                        ) : (
-                                          <button onClick={() => {
-                                            if (isFuture) return;
-                                            setActiveCell({ lessonId: lesson.id, studentId: student.id });
-                                            setShowReasonInput(false);
-                                            setCellReason('');
-                                          }} disabled={isFuture}
-                                            title={reasonText ? `Sabab: ${reasonText}` : (isFuture ? 'Kun hali kelmagan' : '')}
-                                            className={`w-9 h-9 rounded-lg flex items-center justify-center transition-all text-sm mx-auto
-                                              ${isFuture ? 'cursor-not-allowed opacity-30' : 'cursor-pointer hover:ring-2 hover:ring-emerald-400 hover:shadow-md'}
-                                              ${isPresent ? 'bg-emerald-100 text-emerald-700 font-bold' : isAbsent ? 'bg-red-100 text-red-600 font-bold' : isFuture ? 'bg-gray-50 text-gray-300' : 'bg-gray-100 text-gray-400 hover:bg-gray-200'}`}>
-                                            {isFuture ? '\u223C' : isPresent ? '\u2713' : isAbsent ? '\u2717' : '-'}
-                                          </button>
-                                        )}
-                                      </TableCell>
-                                    );
-                                  })}
-                                  <TableCell className="text-center">
-                                    <span className={cn(
-                                      'text-sm font-bold',
-                                      totalCount > 0
-                                        ? (presentCount / totalCount >= 0.7 ? 'text-emerald-600'
-                                          : presentCount / totalCount >= 0.4 ? 'text-amber-600'
-                                          : 'text-red-600')
-                                        : 'text-gray-400'
-                                    )}>
-                                      {totalCount > 0 ? `${Math.round(presentCount / totalCount * 100)}%` : '-'}
-                                    </span>
-                                  </TableCell>
-                                </TableRow>
+                                <tr key={String(rel.id)} className="transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_2.5%,transparent)]">
+                                  <td className="tabular px-4 py-3 text-[12.5px] text-[var(--faint)]">{startIndex + i + 1}</td>
+                                  <td className="px-4 py-3">
+                                    <Link href={`/students/${sid}`} className="group flex min-w-0 items-center gap-3">
+                                      <Avatar src={s.photo} first={s.first_name} last={s.last_name} seed={sid} size={34} />
+                                      <span className="min-w-0">
+                                        <span className="block truncate text-[13.5px] font-semibold text-[var(--foreground)] group-hover:underline">
+                                          {s.first_name} {s.last_name}
+                                        </span>
+                                        <span className="tabular mt-0.5 block text-[12px] text-[var(--faint)]">ID {sid}</span>
+                                      </span>
+                                    </Link>
+                                  </td>
+                                  <td className="tabular px-4 py-3 text-[13px] text-[var(--muted-foreground)]">{s.age ?? '—'}</td>
+                                  <td className="whitespace-nowrap px-4 py-3 text-[13px] tabular text-[var(--muted-foreground)]">
+                                    {formatPhoneUz(s.phone_number)}
+                                  </td>
+                                  <td className="px-4 py-3">{renderPayment(rel)}</td>
+                                  <td className="px-4 py-3">{renderJoinedDate(rel)}</td>
+                                  <td className="px-4 py-3">
+                                    <div className="flex items-center justify-end gap-1">{renderRowActions(rel)}</div>
+                                  </td>
+                                </tr>
                               );
                             })}
-                          </TableBody>
-                        </Table>
+                          </tbody>
+                        </table>
                       </div>
-                    )}
-                  </CardContent>
-                </Card>
 
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  {/* Monthly Stats */}
-                  <Card className="border border-gray-200/80 bg-white/95 backdrop-blur-sm shadow-md rounded-xl overflow-hidden lg:col-span-2">
-                    <div className="bg-gradient-to-r from-violet-600 to-violet-700 px-6 py-4">
-                      <div className="flex items-center justify-between">
-                        <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-                          <BarChart3 className="h-5 w-5" /> Oylik statistika
-                        </h3>
-                        <Button size="sm" onClick={fetchAttendanceStats}
-                          className="bg-white text-violet-700 hover:bg-violet-50 text-xs h-8 shadow-sm">
-                          <RefreshCw className="h-3.5 w-3.5 mr-1" /> Yangilash
-                        </Button>
+                      <div className="divide-y divide-[var(--border)] lg:hidden">
+                        {pagedRows.map((rel) => {
+                          const s = rel.student!;
+                          const sid = studentIdOf(rel);
+                          return (
+                            <div key={String(rel.id)} className="p-4">
+                              <div className="flex items-start gap-3">
+                                <Avatar src={s.photo} first={s.first_name} last={s.last_name} seed={sid} size={38} />
+                                <div className="min-w-0 flex-1">
+                                  <Link href={`/students/${sid}`} className="block truncate text-[14px] font-semibold text-[var(--foreground)] hover:underline">
+                                    {s.first_name} {s.last_name}
+                                  </Link>
+                                  <p className="tabular mt-0.5 text-[12px] text-[var(--faint)]">ID {sid} · {s.age ?? '—'} yosh</p>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-1">{renderRowActions(rel)}</div>
+                              </div>
+                              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 pl-[50px]">
+                                <Meta icon={Phone}>{formatPhoneUz(s.phone_number)}</Meta>
+                                {renderPayment(rel)}
+                              </div>
+                              <div className="mt-2.5 flex flex-wrap items-center gap-2 pl-[50px]">
+                                <span className="text-[12px] text-[var(--faint)]">Qo'shilgan:</span>
+                                {renderJoinedDate(rel)}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
-                    </div>
-                    <CardContent className="p-6">
-                      {statsLoading ? (
-                        <div className="space-y-3">
-                          <Skeleton className="h-10 w-full rounded-lg" />
-                          <Skeleton className="h-10 w-full rounded-lg" />
-                        </div>
-                      ) : monthlyStats ? (
-                        <div className="space-y-5">
-                          <div className="text-center p-6 bg-violet-50 rounded-xl border border-violet-100/50">
-                            <p className="text-4xl font-bold text-violet-700">{monthlyStats.presentPercent}%</p>
-                            <p className="text-sm text-violet-600 font-medium mt-1">Davomat foizi</p>
-                          </div>
-                          <div className="grid grid-cols-3 gap-4">
-                            <div className="p-5 bg-emerald-50 rounded-xl border border-emerald-100/50 text-center">
-                              <p className="text-2xl font-bold text-emerald-700">{monthlyStats.present}</p>
-                              <p className="text-xs text-emerald-600 mt-0.5 font-medium">Keldi</p>
+                    </>
+                  ) : (
+                    <>
+                      <div className="hidden overflow-x-auto lg:block">
+                        <table className="w-full min-w-[760px] text-left">
+                          <thead>
+                            <tr className="border-b border-[var(--border)] text-[12px] font-medium text-[var(--muted-foreground)]">
+                              <th className="w-12 px-4 py-2.5 font-medium">#</th>
+                              <th className="px-4 py-2.5 font-medium">Student</th>
+                              <th className="px-4 py-2.5 font-medium">Telefon</th>
+                              <th className="px-4 py-2.5 font-medium">Qo'shilgan</th>
+                              <th className="px-4 py-2.5 font-medium">Chiqgan</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[var(--border)]">
+                            {pagedRows.map((rel, i) => {
+                              const s = rel.student!;
+                              const sid = studentIdOf(rel);
+                              return (
+                                <tr key={String(rel.id)} className="transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_2.5%,transparent)]">
+                                  <td className="tabular px-4 py-3 text-[12.5px] text-[var(--faint)]">{startIndex + i + 1}</td>
+                                  <td className="px-4 py-3">
+                                    <Link href={`/students/${sid}`} className="group flex min-w-0 items-center gap-3">
+                                      <Avatar src={s.photo} first={s.first_name} last={s.last_name} seed={sid} size={34} />
+                                      <span className="min-w-0">
+                                        <span className="block truncate text-[13.5px] font-semibold text-[var(--foreground)] group-hover:underline">
+                                          {s.first_name} {s.last_name}
+                                        </span>
+                                        <span className="tabular mt-0.5 block text-[12px] text-[var(--faint)]">ID {sid}</span>
+                                      </span>
+                                    </Link>
+                                  </td>
+                                  <td className="whitespace-nowrap px-4 py-3 text-[13px] tabular text-[var(--muted-foreground)]">
+                                    {formatPhoneUz(s.phone_number)}
+                                  </td>
+                                  <td className="px-4 py-3 text-[13px] tabular text-[var(--muted-foreground)]">{formatDate(rel.joined_date)}</td>
+                                  <td className="px-4 py-3 text-[13px] tabular text-[var(--muted-foreground)]">{formatDate(rel.left_date)}</td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <div className="divide-y divide-[var(--border)] lg:hidden">
+                        {pagedRows.map((rel) => {
+                          const s = rel.student!;
+                          const sid = studentIdOf(rel);
+                          return (
+                            <div key={String(rel.id)} className="p-4">
+                              <div className="flex items-start gap-3">
+                                <Avatar src={s.photo} first={s.first_name} last={s.last_name} seed={sid} size={38} />
+                                <div className="min-w-0 flex-1">
+                                  <Link href={`/students/${sid}`} className="block truncate text-[14px] font-semibold text-[var(--foreground)] hover:underline">
+                                    {s.first_name} {s.last_name}
+                                  </Link>
+                                  <p className="tabular mt-0.5 text-[12px] text-[var(--faint)]">ID {sid}</p>
+                                </div>
+                              </div>
+                              <div className="mt-3 space-y-1.5 pl-[50px]">
+                                <Meta icon={Phone}>{formatPhoneUz(s.phone_number)}</Meta>
+                                <p className="text-[12.5px] text-[var(--muted-foreground)]">
+                                  Qo'shilgan: <span className="tabular text-[var(--foreground)]">{formatDate(rel.joined_date)}</span>
+                                  <span className="mx-1.5 text-[var(--faint)]">·</span>
+                                  Chiqgan: <span className="tabular text-[var(--foreground)]">{formatDate(rel.left_date)}</span>
+                                </p>
+                              </div>
                             </div>
-                            <div className="p-5 bg-red-50 rounded-xl border border-red-100/50 text-center">
-                              <p className="text-2xl font-bold text-red-700">{monthlyStats.absent}</p>
-                              <p className="text-xs text-red-600 mt-0.5 font-medium">Kelmadi</p>
-                            </div>
-                            <div className="p-5 bg-gray-50 rounded-xl border border-gray-100/50 text-center">
-                              <p className="text-2xl font-bold text-gray-900">{monthlyStats.lessons}</p>
-                              <p className="text-xs text-gray-500 mt-0.5 font-medium">Darslar</p>
-                            </div>
-                          </div>
-                          <div className="w-full bg-gray-100 rounded-full h-4 overflow-hidden">
-                            <div className="h-4 rounded-full transition-all duration-500 bg-gradient-to-r from-red-500 via-amber-500 to-emerald-500"
-                              style={{ width: `${Math.min(Number(monthlyStats.presentPercent), 100)}%` }} />
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="text-center py-12 text-gray-500">
-                          <div className="inline-block p-4 bg-gradient-to-br from-gray-100 to-gray-200 rounded-full mb-3">
-                            <BarChart3 className="h-10 w-10 text-gray-400" />
-                          </div>
-                          <p className="text-sm font-medium">Statistika mavjud emas</p>
-                          <p className="text-xs text-gray-400 mt-1">Ma'lumotlarni yangilash uchun tugmani bosing</p>
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-
-                  {/* Info */}
-                  <Card className="border border-gray-200/80 bg-white/95 backdrop-blur-sm shadow-md rounded-xl overflow-hidden">
-                    <div className="bg-gradient-to-r from-rose-600 to-rose-700 px-6 py-4">
-                      <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-                        <Users className="h-5 w-5" /> Ma'lumot
-                      </h3>
-                    </div>
-                    <CardContent className="p-6 space-y-3">
-                      {[
-                        { label: 'Faol studentlar', value: activeRelations.length },
-                        { label: 'Bu oydagi darslar', value: gridLessons.length },
-                        { label: 'Jami darslar', value: sortedLessons.length },
-                        { label: "O'tgan darslar", value: sortedLessons.filter(l => new Date(l.date) <= new Date()).length },
-                        { label: 'Kelgusi darslar', value: upcomingLessons.length },
-                      ].map((item, idx) => (
-                        <div key={idx} className="flex justify-between items-center p-3 bg-gray-50 rounded-lg border border-gray-100/50">
-                          <span className="text-sm text-gray-600">{item.label}</span>
-                          <span className="text-base font-bold text-gray-900">{item.value}</span>
-                        </div>
-                      ))}
-                    </CardContent>
-                  </Card>
-                </div>
-              </TabsContent>
-            </Tabs>
-          </div>
-        </div>
-      </div>
-
-      {/* Modals */}
-      <AddStudentsModal
-        open={showAddModal}
-        onOpenChange={setShowAddModal}
-        groupId={groupId}
-        groupName={group.name}
-        onSuccess={fetchGroupStudents}
-      />
-      <GenerateLessonsModal
-        open={showGenerateLessons}
-        onOpenChange={setShowGenerateLessons}
-        groupId={groupId}
-        onSuccess={fetchGroupData}
-      />
-
-      {/* Delete lessons dialog */}
-      <AlertDialog open={showDeleteLessons} onOpenChange={setShowDeleteLessons}>
-        <AlertDialogContent className="bg-white max-w-lg rounded-2xl border-0 p-0 overflow-hidden shadow-2xl">
-          <div className="bg-gradient-to-r from-red-500 to-pink-600 p-6 text-white">
-            <AlertDialogHeader>
-              <AlertDialogTitle className="text-xl font-bold text-white flex items-center gap-2">
-                <Trash2 className="h-6 w-6" /> Darslarni o'chirish
-              </AlertDialogTitle>
-              <AlertDialogDescription className="text-white/80 text-sm">
-                Bu amalni ortga qaytarib bo'lmaydi
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-          </div>
-          <div className="p-6">
-            <div className="flex items-start gap-3 mb-5">
-              <div className="p-2.5 bg-red-100 rounded-full flex-shrink-0">
-                <AlertCircle className="h-6 w-6 text-red-600" />
-              </div>
-              <p className="text-sm text-gray-700 leading-relaxed">
-                Guruhdagi barcha <strong className="text-red-600">{sortedLessons.length} ta</strong> dars o'chiriladi.
-              </p>
-            </div>
-            <AlertDialogFooter className="flex gap-3">
-              <AlertDialogCancel disabled={deletingLessons}
-                className="flex-1 border-gray-300 hover:bg-gray-100 h-11 text-sm rounded-xl">Bekor qilish</AlertDialogCancel>
-              <AlertDialogAction onClick={handleDeleteAllLessons} disabled={deletingLessons}
-                className="flex-1 bg-gradient-to-r from-red-500 to-pink-600 hover:from-red-600 hover:to-pink-700 text-white h-11 text-sm rounded-xl shadow-md">
-                {deletingLessons ? (
-                  <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> O'chirilmoqda...</>
-                ) : (
-                  <><Trash2 className="h-4 w-4 mr-2" /> Ha, o'chirish</>
-                )}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* Set joined date dialog */}
-      <AlertDialog open={!!confirmDateStudent} onOpenChange={(open) => { if (!open) setConfirmDateStudent(null); }}>
-        <AlertDialogContent className="bg-white max-w-lg rounded-2xl border-0 p-0 overflow-hidden shadow-2xl">
-          <div className="bg-gradient-to-r from-blue-500 to-indigo-600 p-6 text-white">
-            <AlertDialogHeader>
-              <AlertDialogTitle className="text-xl font-bold text-white flex items-center gap-2">
-                <Calendar className="h-6 w-6" /> Qo'shilgan sanani o'zgartirish
-              </AlertDialogTitle>
-            </AlertDialogHeader>
-          </div>
-          <div className="p-6">
-            <div className="mb-5">
-              <p className="text-sm text-gray-700 leading-relaxed">
-                <strong className="text-blue-600">{confirmDateStudent?.studentName}</strong> uchun qo'shilgan sanani birinchi dars sanasiga
-                {' '}(<strong className="text-blue-600">{confirmDateStudent?.firstLessonDate ? formatDate(confirmDateStudent.firstLessonDate) : '-'}</strong>) o'rnatilsinmi?
-              </p>
-            </div>
-            <AlertDialogFooter className="flex gap-3">
-              <AlertDialogCancel disabled={savingDate}
-                className="flex-1 border-gray-300 hover:bg-gray-100 h-11 text-sm rounded-xl">Yo'q</AlertDialogCancel>
-              <AlertDialogAction onClick={handleSetJoinedToFirstLesson} disabled={savingDate}
-                className="flex-1 bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white h-11 text-sm rounded-xl shadow-md">
-                {savingDate ? (
-                  <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Saqlanmoqda...</>
-                ) : (
-                  <><CheckCircle className="h-4 w-4 mr-2" /> Ha</>
-                )}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* Transfer student dialog */}
-      <Dialog open={showTransferModal} onOpenChange={setShowTransferModal}>
-        <DialogContent className="bg-white max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-base flex items-center gap-2">
-              <Users className="h-5 w-5 text-blue-600" /> Studentni ko'chirish
-            </DialogTitle>
-            <DialogDescription className="text-sm">
-              {transferStudentData ? `${transferStudentData.first_name} ${transferStudentData.last_name} — boshqa guruhga ko'chirish` : ''}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-gray-700">O'qituvchi (ixtiyoriy)</Label>
-              <Select value={transferTeacherId} onValueChange={v => setTransferTeacherId(v)}>
-                <SelectTrigger className="h-9 text-sm">
-                  <SelectValue placeholder="O'qituvchini tanlang" />
-                </SelectTrigger>
-                <SelectContent>
-                  {transferTeachers.map(t => (
-                    <SelectItem key={t.id} value={String(t.id)} className="text-sm">
-                      {t.first_name} {t.last_name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-gray-700">Yangi guruh <span className="text-red-500">*</span></Label>
-              <Select value={transferTargetGroupId} onValueChange={v => setTransferTargetGroupId(v)}>
-                <SelectTrigger className="h-9 text-sm">
-                  <SelectValue placeholder="Guruhni tanlang" />
-                </SelectTrigger>
-                <SelectContent>
-                  {transferTargetGroups
-                    .filter(g => !transferTeacherId || g.teacher_id === transferTeacherId || g.support_teacher_id === transferTeacherId)
-                    .filter(g => String(g.id) !== String(groupId))
-                    .map(g => (
-                      <SelectItem key={g.id} value={String(g.id)} className="text-sm">
-                        {g.name} {g.mainTeacher ? `(${g.mainTeacher.first_name} ${g.mainTeacher.last_name})` : ''}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
-            </div>
-            {transferTargetGroupId && (() => {
-              const target = transferTargetGroups.find(g => String(g.id) === transferTargetGroupId);
-              return target ? (
-                <div className="bg-blue-50 p-3 rounded-lg border border-blue-200">
-                  <p className="text-xs text-blue-700 font-medium">Tanlangan guruh</p>
-                  <p className="text-sm font-bold text-blue-900 mt-0.5">{target.name}</p>
-                  {target.mainTeacher && (
-                    <p className="text-xs text-blue-600 mt-0.5">O'qituvchi: {target.mainTeacher.first_name} {target.mainTeacher.last_name}</p>
+                          );
+                        })}
+                      </div>
+                    </>
                   )}
+                  {renderPager()}
                 </div>
-              ) : null;
-            })()}
-          </div>
-          <DialogFooter className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => { setShowTransferModal(false); setTransferStudentData(null); }} className="h-9 text-xs flex-1">
-              Bekor qilish
-            </Button>
-            <Button size="sm" onClick={handleTransferStudent} disabled={transferLoading || !transferTargetGroupId} className="h-9 text-xs flex-1 bg-blue-600 hover:bg-blue-700 text-white">
-              {transferLoading ? <><Loader2 className="h-3 w-3 mr-1.5 animate-spin" /> Ko'chirilmoqda...</> : <><Users className="h-3 w-3 mr-1.5" /> Ko'chirish</>}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              )}
+            </>
+          )}
 
-      {/* Close group dialog */}
-      <AlertDialog open={showCloseGroup} onOpenChange={setShowCloseGroup}>
-        <AlertDialogContent className="bg-white max-w-lg rounded-2xl border-0 p-0 overflow-hidden shadow-2xl">
-          <div className="bg-gradient-to-r from-red-500 to-rose-600 p-6 text-white">
-            <AlertDialogHeader>
-              <AlertDialogTitle className="text-xl font-bold text-white flex items-center gap-2">
-                <XCircle className="h-6 w-6" /> Guruhni yopish
-              </AlertDialogTitle>
-              <AlertDialogDescription className="text-white/80 text-sm">
-                Bu amaldan keyin guruhga student qo'shib bo'lmaydi
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-          </div>
-          <div className="p-6">
-            <div className="flex items-start gap-3 mb-5">
-              <div className="p-2.5 bg-red-100 rounded-full flex-shrink-0">
-                <AlertCircle className="h-6 w-6 text-red-600" />
+          {activeTab === 'lessons' && (
+            <>
+              <PanelBar>
+                <PanelTitle title="Darslar" meta={`${totalLessons} ta`} />
+                {totalLessons > 0 && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setShowDeleteLessons(true)}
+                    className="h-9 rounded-[11px] text-[12.5px] text-[var(--bad)]"
+                  >
+                    <Trash2 /> Darslarni o'chirish
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  onClick={() => setShowGenerateLessons(true)}
+                  disabled={closed}
+                  className="h-9 rounded-[11px] text-[12.5px]"
+                >
+                  <CalendarDays /> Darslar yaratish
+                </Button>
+              </PanelBar>
+
+              {nextUpcomingLesson && (
+                <div className="flex flex-wrap items-center gap-4 border-b border-[var(--border)] bg-[color-mix(in_oklab,var(--accent)_6%,transparent)] px-4 py-4 md:px-5">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-[12px] bg-[color-mix(in_oklab,var(--accent)_14%,transparent)] text-[var(--accent-ink)]">
+                    <CalendarClock className="size-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[12.5px] font-medium text-[var(--muted-foreground)]">Keyingi dars</p>
+                    <p className="mt-1 text-[15px] font-semibold tracking-[-0.01em] text-[var(--foreground)]">
+                      {nextLessonLabel}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {nextUpcomingLesson.parity && (
+                      <Chip tone="neutral">{PARITY_LABEL[nextUpcomingLesson.parity] || nextUpcomingLesson.parity}</Chip>
+                    )}
+                    {(nextUpcomingLesson.room?.name || room?.name) && (
+                      <Meta icon={MapPin}>{nextUpcomingLesson.room?.name || room?.name}</Meta>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {totalLessons === 0 ? (
+                <EmptyState
+                  icon={CalendarDays}
+                  title="Darslar mavjud emas"
+                  text={closed ? "Guruh yopilgan." : "Guruh uchun darslarni avtomatik yaratishingiz mumkin."}
+                >
+                  {!closed && (
+                    <Button size="sm" onClick={() => setShowGenerateLessons(true)}>
+                      <CalendarDays /> Darslar yaratish
+                    </Button>
+                  )}
+                </EmptyState>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 md:p-5">
+                  {sortedLessons.map((lesson) => {
+                    const ymd = ymdFromString(lesson.date) || '';
+                    const isToday = ymd === today;
+                    const isPast = !!ymd && ymd < today;
+                    const isHoliday = lesson.day_type === 'holiday';
+                    const weekday = ymd ? UZ_WEEKDAYS[weekdayFromYmd(ymd)] : '—';
+                    const dayNum = ymd ? Number(ymd.slice(8, 10)) : '—';
+                    const monthShort = ymd ? UZ_MONTHS_SHORT[Number(ymd.slice(5, 7)) - 1] : '';
+                    const roomName = lesson.room?.name || room?.name || null;
+                    const pLabel = lesson.parity ? (PARITY_LABEL[lesson.parity] || lesson.parity) : null;
+                    return (
+                      <article
+                        key={String(lesson.id)}
+                        className={cn(
+                          'rounded-[16px] border p-4 transition-colors',
+                          isToday
+                            ? 'border-[color-mix(in_oklab,var(--accent)_35%,var(--border))] bg-[color-mix(in_oklab,var(--accent)_5%,transparent)]'
+                            : 'border-[var(--border)] bg-[color-mix(in_oklab,var(--card)_55%,transparent)]',
+                          isPast && !isToday && 'opacity-75',
+                        )}
+                      >
+                        <div className="flex items-start gap-3">
+                          <div
+                            className={cn(
+                              'grid w-12 shrink-0 place-items-center rounded-[12px] py-1.5 leading-none',
+                              isToday
+                                ? 'bg-[var(--accent)] text-white'
+                                : 'bg-[color-mix(in_oklab,var(--foreground)_6%,transparent)] text-[var(--foreground)]',
+                            )}
+                          >
+                            <span className="tabular text-[18px] font-semibold">{dayNum}</span>
+                            <span className="mt-0.5 text-[10.5px] font-medium opacity-80">{monthShort}</span>
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="truncate text-[14px] font-semibold text-[var(--foreground)]">{weekday}</p>
+                                <p className="mt-0.5 text-[12.5px] tabular text-[var(--muted-foreground)]">{formatDate(lesson.date)}</p>
+                              </div>
+                              {isToday ? (
+                                <Chip tone="accent">Bugun</Chip>
+                              ) : isPast ? (
+                                <Chip tone="neutral">O'tgan</Chip>
+                              ) : (
+                                <Chip tone="neutral">Kelasi</Chip>
+                              )}
+                            </div>
+                            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                              <Meta icon={Clock}>{lessonTime(lesson)}</Meta>
+                              {roomName && <Meta icon={MapPin}>{roomName}</Meta>}
+                              {pLabel && <Chip tone="neutral">{pLabel}</Chip>}
+                            </div>
+                            {isHoliday && (
+                              <div className="mt-2.5">
+                                <Chip tone="warn" icon={CalendarOff}>
+                                  Dam kuni{lesson.day_note ? ` · ${lesson.day_note}` : ''}
+                                </Chip>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
+
+          {activeTab === 'attendance' && (
+            <>
+              <PanelBar className="justify-between">
+                <PanelTitle title="Davomat jadvali" meta={`${UZ_MONTHS[gridMonth - 1]} ${gridYear}`} />
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex items-center gap-0.5 rounded-[11px] border border-[var(--border)] bg-[color-mix(in_oklab,var(--card)_75%,transparent)] p-0.5">
+                    <IconButton label="Oldingi oy" onClick={() => shiftGridMonth(-1)}>
+                      <ChevronLeft />
+                    </IconButton>
+                    <span className="min-w-[104px] px-1 text-center text-[13px] font-medium text-[var(--foreground)]">
+                      {UZ_MONTHS[gridMonth - 1]} {gridYear}
+                    </span>
+                    <IconButton label="Keyingi oy" onClick={() => shiftGridMonth(1)}>
+                      <ChevronRight />
+                    </IconButton>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const y = Number(today.slice(0, 4));
+                      const m = Number(today.slice(5, 7));
+                      setGridYear(y);
+                      setGridMonth(m);
+                    }}
+                    className="h-9 rounded-[11px] text-[12.5px]"
+                  >
+                    Bugun
+                  </Button>
+                  {unitsMode && (
+                    <Button size="sm" variant="outline" onClick={() => setUnitsOpen(true)} className="h-9 rounded-[11px] text-[12.5px]">
+                      <BookOpen /> Kitobni biriktirish
+                    </Button>
+                  )}
+                  <IconButton
+                    label="Jadvalni yangilash"
+                    onClick={() => setGridVersion((v) => v + 1)}
+                    disabled={gridLoading}
+                  >
+                    <RefreshCw className={gridLoading ? 'animate-spin' : ''} />
+                  </IconButton>
+                </div>
+              </PanelBar>
+
+              {gridLoading ? (
+                <div className="flex items-center justify-center gap-2.5 px-4 py-16 text-[13.5px] text-[var(--muted-foreground)]">
+                  <Loader2 className="size-4 animate-spin" /> Davomat jadvali yuklanmoqda…
+                </div>
+              ) : activeTotal === 0 ? (
+                <EmptyState
+                  icon={Users}
+                  title="Studentlar mavjud emas"
+                  text="Davomat jadvalini ko'rish uchun guruhga student qo'shing."
+                />
+              ) : gridLessons.length === 0 ? (
+                <EmptyState
+                  icon={CalendarDays}
+                  title="Bu oyda darslar mavjud emas"
+                  text={`${UZ_MONTHS[gridMonth - 1]} ${gridYear} uchun darslar topilmadi.`}
+                />
+              ) : (
+                <div ref={gridRef} className="max-h-[70vh] overflow-auto">
+                  <table className="w-full min-w-max border-separate border-spacing-0 text-[13px]">
+                    <thead>
+                      <tr>
+                        <th style={{ height: 48 }} className="sticky left-0 top-0 z-30 min-w-[176px] border-b border-r border-[var(--border)] bg-[var(--card)] px-4 py-2.5 text-left text-[12px] font-medium text-[var(--muted-foreground)]">
+                          Student
+                        </th>
+                        {gridLessons.map((lesson) => {
+                          const ymd = ymdFromString(lesson.date) || '';
+                          const isToday = ymd === today;
+                          const dayNum = ymd ? Number(ymd.slice(8, 10)) : '—';
+                          const wd = ymd ? UZ_WEEKDAYS_SHORT[weekdayFromYmd(ymd)] : '';
+                          return (
+                            <th
+                              key={lesson.id}
+                              title={`${formatDate(lesson.date)}${lesson.start_time ? ` · ${lesson.start_time.slice(0, 5)}` : ''}`}
+                              style={{ height: 48 }}
+                              className={cn(
+                                'sticky top-0 z-20 min-w-[72px] border-b border-r border-[var(--border)] px-2 py-2 text-center align-middle text-[12px] font-medium',
+                                isToday
+                                  ? 'bg-[color-mix(in_oklab,var(--accent)_10%,var(--card))] text-[var(--accent-ink)]'
+                                  : 'bg-[var(--card)] text-[var(--muted-foreground)]',
+                              )}
+                            >
+                              <span className="tabular block text-[13px] font-semibold leading-none">{dayNum}</span>
+                              <span className="mt-1 block text-[10.5px] font-normal leading-none opacity-80">{wd}</span>
+                            </th>
+                          );
+                        })}
+                        <th style={{ height: 48 }} className="sticky right-0 top-0 z-30 min-w-[64px] border-b border-l border-[var(--border)] bg-[var(--card)] px-2 py-2.5 text-center text-[12px] font-medium text-[var(--muted-foreground)]">
+                          %
+                        </th>
+                      </tr>
+                      {unitsMode && (
+                        <tr>
+                          <th style={{ top: 48 }} className="sticky left-0 z-30 border-b border-r border-[var(--border)] bg-[var(--card)] px-4 py-1.5 text-left text-[12px] font-medium text-[var(--muted-foreground)]">
+                            <span className="flex items-center gap-1.5">
+                              <BookOpen className="size-3.5" /> Unit
+                            </span>
+                          </th>
+                          {gridLessons.map((lesson) => {
+                            const d = unitDays[lesson.id];
+                            const off = d && d.day_type === 'holiday';
+                            const u = d?.unit;
+                            return (
+                              <th key={lesson.id} style={{ top: 48 }} className="sticky z-20 border-b border-r border-[var(--border)] bg-[var(--card)] p-1 align-middle">
+                                {!d ? (
+                                  <span className="block h-9" />
+                                ) : off ? (
+                                  <span className="grid h-9 place-items-center rounded-[9px] bg-[color-mix(in_oklab,var(--foreground)_5%,transparent)] text-[11px] font-medium text-[var(--faint)]">Dam</span>
+                                ) : u ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setUnitPick(d)}
+                                    title={`${u.code ? `${u.code} · ` : ''}${u.title}. Almashtirish uchun bosing`}
+                                    className="flex h-9 w-full min-w-[64px] flex-col items-start justify-center gap-px overflow-hidden rounded-[9px] px-1.5 text-left text-white transition-[filter,transform] hover:brightness-110 active:scale-[0.97]"
+                                    style={{ background: THEME_BG[u.theme] || '#1f9d6b' }}
+                                  >
+                                    <span className="w-full truncate text-[11px] font-bold leading-none">{u.code || 'Unit'}</span>
+                                    <span className="w-full truncate text-[10px] font-medium leading-none opacity-85">{u.title}</span>
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setUnitPick(d)}
+                                    title={d.day_type === 'exam' ? 'Imtihon kuni: unit biriktirish' : 'Unit biriktirish'}
+                                    className="grid h-9 w-full min-w-[64px] place-items-center rounded-[9px] border border-dashed border-[var(--border-strong)] text-[11px] font-medium text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent-soft)]"
+                                  >
+                                    {d.day_type === 'exam' ? 'Imtihon' : d.day_type === 'revision' ? 'Takror' : '＋ Unit'}
+                                  </button>
+                                )}
+                              </th>
+                            );
+                          })}
+                          <th style={{ top: 48 }} className="sticky right-0 z-30 border-b border-l border-[var(--border)] bg-[var(--card)]" />
+                        </tr>
+                      )}
+                    </thead>
+                    <tbody>
+                      {activeRelations.map((rel) => {
+                        const s = rel.student!;
+                        const sid = studentIdOf(rel);
+                        const fallbackJoin = ymdFromString(rel.joined_date);
+                        const joinYmd = ymdFromString(studentJoinDates[sid]) || fallbackJoin;
+                        let presentCount = 0;
+                        let markedCount = 0;
+                        for (const l of gridLessons) {
+                          const c = gridAttendance[l.id]?.[sid];
+                          if (c !== undefined) {
+                            markedCount += 1;
+                            if (c.is_present) presentCount += 1;
+                          }
+                        }
+                        const pct = markedCount > 0 ? Math.round((presentCount / markedCount) * 100) : null;
+                        const pctColor = pct == null
+                          ? 'text-[var(--faint)]'
+                          : pct >= 80
+                            ? 'text-[var(--ok)]'
+                            : pct >= 50
+                              ? 'text-[var(--warn)]'
+                              : 'text-[var(--bad)]';
+                        return (
+                          <tr key={String(rel.id)}>
+                            <td className="sticky left-0 z-10 border-b border-r border-[var(--border)] bg-[var(--card)] px-4 py-2">
+                              <div className="flex items-center gap-1">
+                                <Link href={`/students/${sid}`} className="flex min-w-0 flex-1 items-center gap-2.5 hover:underline">
+                                  <Avatar src={s.photo} first={s.first_name} last={s.last_name} seed={sid} size={28} />
+                                  <span className="min-w-0">
+                                    <span className="block max-w-[130px] truncate text-[13px] font-medium text-[var(--foreground)]">
+                                      {s.last_name} {s.first_name}
+                                    </span>
+                                  </span>
+                                </Link>
+                                <button
+                                  type="button"
+                                  onClick={() => openStudentFinance(sid, `${s.first_name} ${s.last_name || ''}`.trim(), Number(group?.id) || undefined)}
+                                  aria-label="Moliya: qarz, toʻlovlar, individual narx"
+                                  title="Moliya: qarz, toʻlovlar, individual narx"
+                                  className="grid size-7 shrink-0 place-items-center rounded-[8px] text-[var(--faint)] transition-colors hover:bg-[color-mix(in_oklab,var(--accent)_10%,transparent)] hover:text-[var(--accent)]"
+                                >
+                                  <Wallet className="size-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                            {gridLessons.map((lesson) => {
+                              const ymd = ymdFromString(lesson.date) || '';
+                              const joinKey = studentJoinDates[sid] ? ymdFromString(studentJoinDates[sid]) : ymdFromString(rel.joined_date);
+                              const beforeJoin = !!joinKey && !!ymd && ymd < joinKey;
+                              const isFuture = !!ymd && ymd > today;
+                              const isActive = activeCell?.lessonId === lesson.id && activeCell?.studentId === sid;
+                              const cell = gridAttendance[lesson.id]?.[sid];
+                              const baseTd = 'border-b border-r border-[var(--border)] p-1 text-center align-middle';
+                              if (beforeJoin) {
+                                return <td key={lesson.id} className={cn(baseTd, 'text-[var(--faint)]')}>—</td>;
+                              }
+                              if (isActive) {
+                                return (
+                                  <td key={lesson.id} className={cn(baseTd, 'relative z-20')}>
+                                    <div className="mx-auto w-[112px] rounded-[10px] border border-[var(--border-strong)] bg-[var(--card)] p-1.5 text-left shadow-sm">
+                                      <div className="flex gap-1">
+                                        <button
+                                          type="button"
+                                          onClick={() => void markGridAttendance(lesson.id, sid, true)}
+                                          className="h-7 flex-1 rounded-[7px] border border-[color-mix(in_oklab,var(--ok)_35%,transparent)] bg-[color-mix(in_oklab,var(--ok)_12%,transparent)] text-[12px] font-semibold text-[var(--ok)] transition-colors hover:bg-[color-mix(in_oklab,var(--ok)_20%,transparent)]"
+                                          title="Keldi"
+                                        >
+                                          B
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setShowReasonInput(true)}
+                                          className={cn(
+                                            'h-7 flex-1 rounded-[7px] border text-[12px] font-semibold transition-colors',
+                                            showReasonInput
+                                              ? 'border-[color-mix(in_oklab,var(--bad)_45%,transparent)] bg-[color-mix(in_oklab,var(--bad)_18%,transparent)] text-[var(--bad)]'
+                                              : 'border-[color-mix(in_oklab,var(--bad)_28%,transparent)] bg-[color-mix(in_oklab,var(--bad)_8%,transparent)] text-[var(--bad)] hover:bg-[color-mix(in_oklab,var(--bad)_16%,transparent)]',
+                                          )}
+                                          title="Kelmadi"
+                                        >
+                                          Y
+                                        </button>
+                                      </div>
+                                      {showReasonInput && (
+                                        <>
+                                          <input
+                                            autoFocus
+                                            value={cellReason}
+                                            onChange={(e) => setCellReason(e.target.value)}
+                                            onKeyDown={(e) => {
+                                              if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                void markGridAttendance(lesson.id, sid, false, cellReason.trim() || undefined);
+                                              } else if (e.key === 'Escape') {
+                                                closeCell();
+                                              }
+                                            }}
+                                            placeholder="Sababi…"
+                                            aria-label="Kelmaganlik sababi"
+                                            className="mt-1.5 h-7 w-full rounded-[7px] border border-[var(--border-strong)] bg-[var(--background)] px-1.5 text-[12px] text-[var(--foreground)] outline-none placeholder:text-[var(--faint)] focus:border-[var(--accent)]"
+                                          />
+                                          <div className="mt-1 flex items-center justify-end gap-1">
+                                            <button
+                                              type="button"
+                                              onClick={() => void markGridAttendance(lesson.id, sid, false, cellReason.trim() || undefined)}
+                                              className="grid size-6 place-items-center rounded-[7px] text-[var(--ok)] transition-colors hover:bg-[color-mix(in_oklab,var(--ok)_14%,transparent)]"
+                                              aria-label="Saqlash"
+                                              title="Saqlash"
+                                            >
+                                              <Check className="size-3.5" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={closeCell}
+                                              className="grid size-6 place-items-center rounded-[7px] text-[var(--muted-foreground)] transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_8%,transparent)]"
+                                              aria-label="Bekor qilish"
+                                              title="Bekor qilish"
+                                            >
+                                              <X className="size-3.5" />
+                                            </button>
+                                          </div>
+                                        </>
+                                      )}
+                                    </div>
+                                  </td>
+                                );
+                              }
+                              if (isFuture) {
+                                return (
+                                  <td key={lesson.id} className={baseTd}>
+                                    <button
+                                      type="button"
+                                      disabled
+                                      title="Kelgusi dars"
+                                      className="mx-auto grid size-9 cursor-not-allowed place-items-center rounded-[10px] bg-[var(--muted)] text-[13px] text-[var(--faint)] opacity-60"
+                                    >
+                                      –
+                                    </button>
+                                  </td>
+                                );
+                              }
+                              return (
+                                <td key={lesson.id} className={baseTd}>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setActiveCell({ lessonId: lesson.id, studentId: sid });
+                                      setShowReasonInput(false);
+                                      setCellReason('');
+                                    }}
+                                    title={cell
+                                      ? (cell.is_present ? 'Keldi' : `Kelmadi${cell.reason ? `: ${cell.reason}` : ''}`)
+                                      : 'Belgilanmagan'}
+                                    aria-label={cell
+                                      ? (cell.is_present ? 'Keldi' : `Kelmadi${cell.reason ? `: ${cell.reason}` : ''}`)
+                                      : 'Belgilanmagan'}
+                                    className={cn(
+                                      'mx-auto grid size-9 place-items-center rounded-[10px] border text-[14px] font-semibold transition-colors',
+                                      cell?.is_present
+                                        ? 'border-[color-mix(in_oklab,var(--ok)_30%,transparent)] bg-[color-mix(in_oklab,var(--ok)_12%,transparent)] text-[var(--ok)] hover:bg-[color-mix(in_oklab,var(--ok)_18%,transparent)]'
+                                        : cell
+                                          ? 'border-[color-mix(in_oklab,var(--bad)_30%,transparent)] bg-[color-mix(in_oklab,var(--bad)_12%,transparent)] text-[var(--bad)] hover:bg-[color-mix(in_oklab,var(--bad)_18%,transparent)]'
+                                          : 'border-[var(--border)] bg-transparent text-[var(--faint)] hover:border-[var(--border-strong)] hover:bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]',
+                                    )}
+                                  >
+                                    {cell ? (cell.is_present ? '✓' : '✗') : '–'}
+                                  </button>
+                                </td>
+                              );
+                            })}
+                            <td
+                              className={cn(
+                                'sticky right-0 z-10 border-b border-l border-[var(--border)] bg-[var(--card)] px-2 py-2 text-center text-[12.5px] font-semibold tabular',
+                                pctColor,
+                              )}
+                              title={`${presentCount}/${markedCount}`}
+                            >
+                              {pct == null ? '—' : `${pct}%`}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div className="border-t border-[var(--border)] p-4 md:p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <SectionTitle>Oylik statistika</SectionTitle>
+                    <p className="mt-0.5 text-[12.5px] text-[var(--muted-foreground)]">{UZ_MONTHS[gridMonth - 1]} {gridYear}</p>
+                  </div>
+                  <IconButton
+                    label="Statistikani yangilash"
+                    onClick={() => void fetchStats()}
+                    disabled={statsLoading}
+                  >
+                    {statsLoading ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+                  </IconButton>
+                </div>
+
+                {statsLoading ? (
+                  <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-4">
+                    {[0, 1, 2, 3].map((i) => (
+                      <div key={i} className="space-y-2">
+                        <div className="skeleton h-3 w-20 rounded" />
+                        <div className="skeleton h-7 w-16 rounded" />
+                      </div>
+                    ))}
+                  </div>
+                ) : monthlyStats ? (
+                  <div className="mt-4 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+                    <div className="flex flex-wrap gap-x-8 gap-y-4">
+                      <div>
+                        <p className="text-[12.5px] text-[var(--muted-foreground)]">Davomat</p>
+                        <p className="tabular mt-1 text-[26px] font-semibold leading-none tracking-[-0.02em] text-[var(--foreground)]">
+                          {Math.round(Number(monthlyStats.presentPercent) || 0)}%
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[12.5px] text-[var(--muted-foreground)]">Keldi</p>
+                        <p className="tabular mt-1 text-[22px] font-semibold leading-none text-[var(--ok)]">{monthlyStats.present}</p>
+                      </div>
+                      <div>
+                        <p className="text-[12.5px] text-[var(--muted-foreground)]">Kelmadi</p>
+                        <p className="tabular mt-1 text-[22px] font-semibold leading-none text-[var(--bad)]">{monthlyStats.absent}</p>
+                      </div>
+                      <div>
+                        <p className="text-[12.5px] text-[var(--muted-foreground)]">Darslar</p>
+                        <p className="tabular mt-1 text-[22px] font-semibold leading-none text-[var(--foreground)]">{monthlyStats.lessons}</p>
+                      </div>
+                    </div>
+                    <div className="w-full max-w-sm">
+                      <div className="h-2 overflow-hidden rounded-full bg-[var(--muted)]">
+                        <div
+                          className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-500"
+                          style={{ width: `${Math.max(0, Math.min(100, Number(monthlyStats.presentPercent) || 0))}%` }}
+                        />
+                      </div>
+                      <p className="mt-1.5 text-right text-[12px] tabular text-[var(--faint)]">
+                        Jami {monthlyStats.totalAttendance || 0} belgi
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="mt-4 text-[13px] text-[var(--muted-foreground)]">Bu oy uchun statistika mavjud emas.</p>
+                )}
               </div>
-              <p className="text-sm text-gray-700 leading-relaxed">
-                Guruh yopilganda barcha <strong className="text-red-600">faol studentlar</strong> guruhdan chiqariladi va yopilish sanasidan keyin qarzdorlik hisoblanmaydi.
-              </p>
-            </div>
-            <div className="mb-5">
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Yopilish sanasi</label>
+            </>
+          )}
+        </Panel>
+
+        <AddStudentsModal
+          open={showAddModal}
+          onOpenChange={setShowAddModal}
+          groupId={groupId}
+          groupName={group.name}
+          onSuccess={() => { void reloadAll(false); }}
+        />
+
+        <GenerateLessonsModal
+          open={showGenerateLessons}
+          onOpenChange={setShowGenerateLessons}
+          groupId={groupId}
+          onSuccess={() => { void reloadAll(false); }}
+        />
+
+        <Dialog open={showDeleteLessons} onOpenChange={setShowDeleteLessons}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2.5">
+                <span className="grid size-9 shrink-0 place-items-center rounded-[12px] bg-[color-mix(in_oklab,var(--bad)_12%,transparent)] text-[var(--bad)]">
+                  <Trash2 className="size-4" />
+                </span>
+                Darslarni o'chirish
+              </DialogTitle>
+              <DialogDescription>
+                Bu amalni ortga qaytarib bo'lmaydi. <span className="font-medium text-[var(--foreground)]">{group.name}</span> guruhidagi barcha {totalLessons} ta dars o'chiriladi.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowDeleteLessons(false)} disabled={deletingLessons}>
+                Bekor qilish
+              </Button>
+              <Button variant="destructive" onClick={() => void handleDeleteAllLessons()} disabled={deletingLessons}>
+                {deletingLessons ? <><Loader2 className="animate-spin" /> O'chirilmoqda…</> : <><Trash2 /> Ha, o'chirish</>}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={!!confirmDateStudent} onOpenChange={(o) => { if (!o) setConfirmDateStudent(null); }}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2.5">
+                <span className="grid size-9 shrink-0 place-items-center rounded-[12px] bg-[color-mix(in_oklab,var(--accent)_12%,transparent)] text-[var(--accent-ink)]">
+                  <CalendarClock className="size-4" />
+                </span>
+                Sanani o'zgartirish
+              </DialogTitle>
+              <DialogDescription>
+                <span className="font-medium text-[var(--foreground)]">{confirmDateStudent?.studentName}</span> ning qo'shilgan sanasi birinchi dars sanasiga — <span className="font-medium text-[var(--foreground)]">{formatDate(confirmDateStudent?.firstLessonDate)}</span> ga o'rnatiladi.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setConfirmDateStudent(null)} disabled={savingDate}>
+                Bekor qilish
+              </Button>
+              <Button onClick={() => void handleSetJoinedToFirstLesson()} disabled={savingDate}>
+                {savingDate ? <><Loader2 className="animate-spin" /> Saqlanmoqda…</> : <><Check /> Ha, o'rnatish</>}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={!!removeTarget} onOpenChange={(o) => { if (!o && !removing) setRemoveTarget(null); }}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2.5">
+                <span className="grid size-9 shrink-0 place-items-center rounded-[12px] bg-[color-mix(in_oklab,var(--bad)_12%,transparent)] text-[var(--bad)]">
+                  <UserMinus className="size-4" />
+                </span>
+                Guruhdan chiqarish
+              </DialogTitle>
+              <DialogDescription>
+                <span className="font-medium text-[var(--foreground)]">{removeTarget?.studentName}</span> ni guruhdan chiqarishni tasdiqlaysizmi? Student arxivga o'tkaziladi va faol ro'yxatdan olib tashlanadi.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setRemoveTarget(null)} disabled={removing}>
+                Bekor qilish
+              </Button>
+              <Button variant="destructive" onClick={() => void confirmRemoveStudent()} disabled={removing}>
+                {removing ? <><Loader2 className="animate-spin" /> Chiqarilmoqda…</> : <><UserMinus /> Chiqarish</>}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={showCloseGroup} onOpenChange={(o) => { if (!closingGroup) setShowCloseGroup(o); }}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2.5">
+                <span className="grid size-9 shrink-0 place-items-center rounded-[12px] bg-[color-mix(in_oklab,var(--bad)_12%,transparent)] text-[var(--bad)]">
+                  <XCircle className="size-4" />
+                </span>
+                Guruhni yopish
+              </DialogTitle>
+              <DialogDescription>
+                Guruh yopilganda barcha <span className="font-medium text-[var(--foreground)]">faol studentlar</span> guruhdan chiqariladi va yopilish sanasidan keyin qarzdorlik hisoblanmaydi. Bu amaldan keyin guruhga student qo'shib bo'lmaydi.
+              </DialogDescription>
+            </DialogHeader>
+            <div>
+              <Label htmlFor="close-date">Yopilish sanasi</Label>
               <Input
+                id="close-date"
                 type="date"
                 value={closeDate}
-                onChange={e => setCloseDate(e.target.value)}
-                className="h-11 text-sm"
+                onChange={(e) => setCloseDate(e.target.value)}
+                className="mt-1.5"
               />
             </div>
-            <AlertDialogFooter className="flex gap-3">
-              <AlertDialogCancel disabled={closingGroup}
-                className="flex-1 border-gray-300 hover:bg-gray-100 h-11 text-sm rounded-xl">Bekor qilish</AlertDialogCancel>
-              <AlertDialogAction onClick={async () => {
-                if (!closeDate) { toast.error('Yopilish sanasini kiriting'); return; }
-                try {
-                  setClosingGroup(true);
-                  await groupsApi.closeGroup(String(groupId), closeDate);
-                  toast.success('Guruh yopildi');
-                  setShowCloseGroup(false);
-                  await fetchGroupData();
-                } catch (err: any) {
-                  toast.error(err?.response?.data?.message || err.message || 'Xatolik yuz berdi');
-                } finally {
-                  setClosingGroup(false);
-                }
-              }} disabled={closingGroup}
-                className="flex-1 bg-gradient-to-r from-red-500 to-rose-600 hover:from-red-600 hover:to-rose-700 text-white h-11 text-sm rounded-xl shadow-md">
-                {closingGroup ? (
-                  <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Yopilmoqda...</>
-                ) : (
-                  <><XCircle className="h-4 w-4 mr-2" /> Ha, yopish</>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setShowCloseGroup(false)} disabled={closingGroup}>
+                Bekor qilish
+              </Button>
+              <Button variant="destructive" onClick={() => void handleCloseGroup()} disabled={closingGroup}>
+                {closingGroup ? <><Loader2 className="animate-spin" /> Yopilmoqda…</> : <><XCircle /> Ha, yopish</>}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={showTransferModal} onOpenChange={(o) => { if (!o) closeTransferModal(); }}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2.5">
+                <span className="grid size-9 shrink-0 place-items-center rounded-[12px] bg-[color-mix(in_oklab,var(--accent)_12%,transparent)] text-[var(--accent-ink)]">
+                  <ArrowRightLeft className="size-4" />
+                </span>
+                Studentni ko'chirish
+              </DialogTitle>
+              <DialogDescription>
+                <span className="font-medium text-[var(--foreground)]">{transferStudentData ? `${transferStudentData.first_name} ${transferStudentData.last_name}` : ''}</span> ni boshqa guruhga ko'chiring.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-3.5">
+              <div>
+                <Label htmlFor="transfer-teacher">O'qituvchi bo'yicha filtr</Label>
+                <Select
+                  value={transferTeacherId || 'all'}
+                  onValueChange={(v) => {
+                    setTransferTeacherId(v);
+                    setTransferTargetGroupId('');
+                  }}
+                  disabled={targetGroupsLoading}
+                >
+                  <SelectTrigger id="transfer-teacher" className="mt-1.5">
+                    <SelectValue placeholder="Barcha o'qituvchilar" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Barcha o'qituvchilar</SelectItem>
+                    {transferTeachers.map((t) => (
+                      <SelectItem key={String(t.id)} value={String(t.id)}>
+                        {teacherName(t)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="transfer-target">Maqsad guruh</Label>
+                  {targetGroupsLoading && (
+                    <span className="inline-flex items-center gap-1.5 text-[12px] text-[var(--muted-foreground)]">
+                      <Loader2 className="size-3.5 animate-spin" /> Yuklanmoqda…
+                    </span>
+                  )}
+                </div>
+                <Select
+                  value={transferTargetGroupId || undefined}
+                  onValueChange={(v) => setTransferTargetGroupId(v)}
+                  disabled={targetGroupsLoading || transferGroupOptions.length === 0}
+                >
+                  <SelectTrigger id="transfer-target" className="mt-1.5">
+                    <SelectValue placeholder={targetGroupsLoading ? 'Yuklanmoqda…' : "Guruhni tanlang"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {transferGroupOptions.map((g) => (
+                      <SelectItem key={String(g.id)} value={String(g.id)}>
+                        {g.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {!targetGroupsLoading && transferGroupOptions.length === 0 && (
+                  <p className="mt-1.5 text-[12.5px] text-[var(--muted-foreground)]">
+                    Bu filtr bo'yicha mos guruh topilmadi.
+                  </p>
                 )}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
+              </div>
+
+              {transferTargetPreview && (
+                <div className="rounded-[12px] border border-[var(--border)] bg-[color-mix(in_oklab,var(--foreground)_3%,transparent)] px-3 py-2.5">
+                  <p className="text-[13.5px] font-semibold text-[var(--foreground)]">{transferTargetPreview.name}</p>
+                  <p className="mt-0.5 text-[12px] text-[var(--muted-foreground)]">
+                    {[transferTargetPreview.mainTeacher ? teacherName(transferTargetPreview.mainTeacher) : null, `${Number(transferTargetPreview.student_count || 0)} student`].filter(Boolean).join(' · ')}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <DialogFooter>
+              <Button variant="outline" onClick={closeTransferModal} disabled={transferLoading}>
+                Bekor qilish
+              </Button>
+              <Button onClick={() => void handleTransferStudent()} disabled={transferLoading || targetGroupsLoading || !transferTargetGroupId}>
+                {transferLoading ? <><Loader2 className="animate-spin" /> Ko'chirilmoqda…</> : <><ArrowRightLeft /> Ko'chirish</>}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </PageShell>
+      {/* Units on lesson days: pick one for a day, or put a whole book on the group's days. */}
+      <LessonUnitPicker
+        lesson={unitPick}
+        groupId={groupId}
+        usedOn={(() => {
+          const m: Record<number, string[]> = {};
+          for (const l of Object.values(unitDays)) if (l.unit && l.id !== unitPick?.id) (m[l.unit.id] ||= []).push(`${Number(l.date.slice(8, 10))}-${UZ_MONTHS_SHORT[Number(l.date.slice(5, 7)) - 1]}`);
+          return m;
+        })()}
+        onClose={() => setUnitPick(null)}
+        onChanged={() => setUnitVersion((v) => v + 1)}
+      />
+      <GroupUnitsDialog
+        open={unitsOpen}
+        groupId={groupId}
+        groupName={group?.name || ''}
+        defaultFrom={today}
+        onClose={() => setUnitsOpen(false)}
+        onChanged={() => setUnitVersion((v) => v + 1)}
+      />
     </Layout>
   );
 }

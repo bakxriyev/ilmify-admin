@@ -1,3 +1,4 @@
+import { getSession } from '@/lib/session';
 import api from '@/lib/api';
 
 export interface EducationCenter {
@@ -151,7 +152,8 @@ export const educationCentersApi = {
     }
     const formData = new FormData();
     formData.append('logo', uploadFile);
-    const token = typeof window !== 'undefined' ? localStorage.getItem('access_token') : '';
+    // The super admin's token lives under its own key (sa_access_token): read it per panel.
+    const token = typeof window !== 'undefined' ? getSession('access_token') : '';
     const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'https://api.ilmify-edu.uz';
     const res = await fetch(`${baseUrl}/education-centers/${id}/logo`, {
       method: 'POST',

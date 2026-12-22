@@ -26,7 +26,8 @@ import { readAdmin } from '@/components/shell/useShellData';
 import { useBranch, switchBranch } from '@/lib/branch';
 import { branchesApi, type BranchSummaryRow } from '@/services/branchesApi';
 import { PageLoader } from '@/components/kit';
-import { Building2, Layers } from 'lucide-react';
+import { Building2, Layers, UserCheck, UserMinus, FlaskConical, Megaphone, AlertCircle as DebtIcon, BadgeCheck } from 'lucide-react';
+import api from '@/lib/api';
 
 /* Chart palettes per theme: SVG attributes cannot read CSS variables reliably. */
 const PALETTE = {
@@ -70,6 +71,7 @@ export default function DashboardPage() {
   const [monthly, setMonthly] = useState<ChartData | null>(null);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [admin, setAdmin] = useState<ReturnType<typeof readAdmin>>(null);
+  const [month, setMonth] = useState<MonthSummary | null | undefined>(undefined);
   const branch = useBranch();
 
   useEffect(() => setAdmin(readAdmin()), []);
@@ -87,6 +89,7 @@ export default function DashboardPage() {
         dashboardApi.getBestAttendance(10),
         dashboardApi.getMonthlyAttendance(),
         dashboardApi.getRecentActivities(10),
+        api.get<MonthSummary>('/payments/dashboard-summary').then((x) => x.data),
       ]);
       const val = <T,>(i: number) => (r[i].status === 'fulfilled' ? (r[i] as PromiseFulfilledResult<T>).value : null);
       setStats(val<DashboardStats>(0));
@@ -97,6 +100,7 @@ export default function DashboardPage() {
       setBestAttendance(val<StudentAttendance[]>(5) || []);
       setMonthly(val<ChartData>(6));
       setActivities(val<Activity[]>(7) || []);
+      setMonth(val<MonthSummary>(8));
       if (r[0].status === 'rejected') {
         const reason: any = r[0].reason;
         setError(reason?.response?.data?.message || reason?.message || 'Serverga ulanib boʻlmadi');
@@ -156,6 +160,8 @@ export default function DashboardPage() {
         ) : (
           <div className="space-y-4">
             <KpiStrip stats={stats} P={P} />
+
+            <MonthStrip data={month} />
 
             {branch.isAll && branch.multi && <BranchBreakdown />}
 
@@ -370,6 +376,80 @@ function PanelLink({ href, children }: { href: string; children: React.ReactNode
     >
       {children} <ArrowUpRight className="size-3.5" />
     </Link>
+  );
+}
+
+interface MonthSummary {
+  month: number;
+  year: number;
+  active_students: number;
+  trial_students: number;
+  left_this_month: number;
+  active_leads: number;
+  debtors: number;
+  paid_students: number;
+  partial_students: number;
+}
+
+const MONTH_NAMES = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avgust', 'Sentabr', 'Oktabr', 'Noyabr', 'Dekabr'];
+
+/** The numbers an administrator checks first each day: people in, people out, who pays, who owes. */
+function MonthStrip({ data }: { data: MonthSummary | null | undefined }) {
+  const cells = data
+    ? [
+        { label: 'Faol oʻquvchilar', value: data.active_students, sub: 'guruhda oʻqiyapti', icon: UserCheck, tone: 'var(--ok)', href: '/students' },
+        { label: 'Sinov darsida', value: data.trial_students, sub: 'sinovdagi oʻquvchi', icon: FlaskConical, tone: 'var(--violet)', href: '/leads/trial' },
+        { label: 'Guruhni tark etgan', value: data.left_this_month, sub: 'shu oyda', icon: UserMinus, tone: data.left_this_month ? 'var(--warn)' : 'var(--faint)', href: '/students' },
+        { label: 'Faol lidlar', value: data.active_leads, sub: 'ish jarayonida', icon: Megaphone, tone: 'var(--accent)', href: '/leads' },
+        { label: 'Qarzdorlar', value: data.debtors, sub: data.partial_students ? `${data.partial_students} tasi qisman toʻlagan` : 'shu oy boʻyicha', icon: DebtIcon, tone: data.debtors ? 'var(--bad)' : 'var(--faint)', href: '/payments' },
+        { label: 'Toʻlov qilganlar', value: data.paid_students, sub: 'shu oy toʻliq toʻlagan', icon: BadgeCheck, tone: 'var(--ok)', href: '/payments' },
+      ]
+    : null;
+  return (
+    <section aria-label="Shu oy" className="lg-surface overflow-hidden rounded-[22px]">
+      <div className="flex items-center justify-between gap-3 px-4 pt-3.5 md:px-5">
+        <h2 className="text-[14px] font-semibold">
+          Shu oy{data ? ` · ${MONTH_NAMES[data.month - 1]} ${data.year}` : ''}
+        </h2>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
+        {(cells || Array.from({ length: 6 }, () => null)).map((c, i) =>
+          c ? (
+            <Link
+              key={c.label}
+              href={c.href}
+              className={cn(
+                'group relative flex flex-col gap-1.5 p-4 transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_3%,transparent)] md:p-5',
+                'border-[var(--border)] max-xl:border-t',
+                i % 2 === 1 && 'border-l sm:border-l-0',
+                'sm:[&:not(:nth-child(3n+1))]:border-l xl:border-t-0 xl:[&:not(:first-child)]:border-l',
+              )}
+            >
+              <span className="flex items-center gap-2 text-[12.5px] font-medium text-[var(--muted-foreground)]">
+                <span className="grid size-6 place-items-center rounded-[8px]" style={{ color: c.tone, background: `color-mix(in oklab, ${c.tone} 13%, transparent)` }}>
+                  <c.icon className="size-[14px]" strokeWidth={2.2} />
+                </span>
+                <span className="truncate">{c.label}</span>
+              </span>
+              <motion.span
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, delay: i * 0.04, ease: [0.2, 0.8, 0.2, 1] }}
+                className="tabular text-[28px] font-semibold leading-none tracking-[-0.03em]"
+              >
+                {fmt(c.value)}
+              </motion.span>
+              <span className="truncate text-[12px] text-[var(--muted-foreground)]">{c.sub}</span>
+            </Link>
+          ) : (
+            <div key={i} className="p-4 md:p-5">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="mt-3 h-8 w-14" />
+            </div>
+          ),
+        )}
+      </div>
+    </section>
   );
 }
 

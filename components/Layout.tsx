@@ -6,6 +6,8 @@ import { LayoutGroup, MotionConfig } from 'framer-motion';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import TokenChecker from './TokenChecker';
+import TgNotifier from './shell/TgNotifier';
+import StudentFinanceHost from './finance/StudentFinanceHost';
 import MobileTabBar from './shell/MobileTabBar';
 import CommandMenu from './shell/CommandMenu';
 import AssistantPanel from './shell/AssistantPanel';
@@ -51,6 +53,8 @@ export default function Layout({ children }: { children: ReactNode }) {
       >
         <div className="lg-ground" aria-hidden />
         <TokenChecker />
+        <TgNotifier enabled={!!admin && admin.role !== 'super_admin'} />
+        {admin && admin.role !== 'super_admin' && <StudentFinanceHost />}
 
         <LayoutGroup id="shell">
           <Sidebar

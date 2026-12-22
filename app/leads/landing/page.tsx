@@ -1,537 +1,689 @@
-'use client';
+'use client'
 
-import { Suspense, useState, useEffect, useRef, useCallback } from 'react';
-import { useSearchParams } from 'next/navigation';
-import { leadsApi } from '@/services/leadsApi';
-import { leadSourcesApi } from '@/services/leadSourcesApi';
-import { coursesApi } from '@/services/coursesApi';
+import { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { Inter, Inter_Tight } from 'next/font/google'
+import './landing.css'
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.ilmify-edu.uz';
+const sans = Inter({ subsets: ['latin', 'cyrillic'], variable: '--ap-sans', display: 'swap' })
+const display = Inter_Tight({ subsets: ['latin', 'cyrillic'], variable: '--ap-display', weight: ['800', '900'], display: 'swap' })
 
-const globalCSS = `
-  @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&display=swap');
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.ilmify-edu.uz'
+const SLIDE_MS = 4500
 
-  @keyframes float {
-    0%,100% { transform: translateY(0) rotate(0deg); }
-    25%     { transform: translateY(-10px) rotate(1deg); }
-    50%     { transform: translateY(-5px) rotate(-1deg); }
-    75%     { transform: translateY(-15px) rotate(0.5deg); }
-  }
-  @keyframes float2 {
-    0%,100% { transform: translateY(0) translateX(0); }
-    33%     { transform: translateY(-12px) translateX(8px); }
-    66%     { transform: translateY(8px) translateX(-8px); }
-  }
-  @keyframes pulse-ring {
-    0%,100% { box-shadow: 0 0 0 0 rgba(99,102,241,0.5); }
-    50%     { box-shadow: 0 0 0 18px rgba(99,102,241,0); }
-  }
-  @keyframes cardIn {
-    from { opacity: 0; transform: translateY(40px) scale(0.94); }
-    to   { opacity: 1; transform: translateY(0) scale(1); }
-  }
-  @keyframes logoAppear {
-    from { opacity: 0; transform: scale(0.3) rotate(-20deg); }
-    to   { opacity: 1; transform: scale(1) rotate(0deg); }
-  }
-  @keyframes fadeUp {
-    from { opacity: 0; transform: translateY(12px); }
-    to   { opacity: 1; transform: translateY(0); }
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @keyframes blob {
-    0%,100% { border-radius: 60% 40% 30% 70% / 60% 30% 70% 40%; }
-    50%     { border-radius: 30% 60% 70% 40% / 50% 60% 30% 60%; }
-  }
-  @keyframes checkDraw {
-    to { stroke-dashoffset: 0; }
-  }
-  @keyframes confetti-fall {
-    0%   { transform: translateY(-100%) rotate(0deg); opacity: 1; }
-    100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
-  }
-  @keyframes bgShift {
-    0%,100% { background-position: 0% 50%; }
-    50%     { background-position: 100% 50%; }
-  }
+type Lang = 'uz' | 'ru' | 'en'
+type Branch = { id: number | string; name: string; location?: string | null }
+type Course = { id: number | string; name: string }
+type Info = { name: string; logo: string | null; branches: Branch[]; courses: Course[]; slides?: string[] }
 
-  .landing-input {
-    transition: border-color 0.2s, box-shadow 0.2s, transform 0.15s;
-    font-family: 'Nunito', 'Segoe UI', sans-serif;
-  }
-  .landing-input:focus {
-    outline: none;
-    border-color: #6366F1 !important;
-    box-shadow: 0 0 0 3px rgba(99,102,241,0.12), 0 2px 8px rgba(99,102,241,0.08) !important;
-    transform: translateY(-1px);
-  }
-  .landing-input:hover:not(:focus) {
-    border-color: #C7D2FE !important;
-  }
-
-  .submit-btn {
-    transition: all 0.2s cubic-bezier(0.22,1,0.36,1);
-  }
-  .submit-btn:hover:not(:disabled) {
-    transform: translateY(-2px);
-    box-shadow: 0 12px 30px rgba(99,102,241,0.4);
-  }
-  .submit-btn:active:not(:disabled) { transform: translateY(0); }
-  .submit-btn:disabled { opacity: 0.75; cursor: not-allowed; }
-
-  .course-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 6px 14px;
-    background: rgba(255,255,255,0.22);
-    backdrop-filter: blur(12px);
-    border: 1px solid rgba(255,255,255,0.35);
-    border-radius: 20px;
-    font-size: 12px;
-    font-weight: 700;
-    color: white;
-    animation: fadeUp 0.4s ease both;
-    letter-spacing: 0.2px;
-  }
-`;
-
-/* ═══════════════════════════════════════════════ 3D CARD ═══════════════════════════════════════════════ */
-function Card3D({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [rx, setRx] = useState(0);
-  const [ry, setRy] = useState(0);
-  const [hovering, setHovering] = useState(false);
-
-  const onMove = useCallback((e: React.MouseEvent) => {
-    if (!ref.current) return;
-    const el = ref.current;
-    const r = el.getBoundingClientRect();
-    const cx = r.width / 2;
-    const cy = r.height / 2;
-    setRx(((e.clientY - r.top - cy) / cy) * -4);
-    setRy(((e.clientX - r.left - cx) / cx) * 4);
-  }, []);
-
-  const onLeave = useCallback(() => { setRx(0); setRy(0); setHovering(false); }, []);
-
-  return (
-    <div ref={ref} onMouseMove={onMove} onMouseEnter={() => setHovering(true)} onMouseLeave={onLeave}
-      style={{
-        transform: `perspective(1200px) rotateX(${rx}deg) rotateY(${ry}deg)`,
-        transition: hovering ? 'none' : 'transform 0.6s cubic-bezier(0.22,1,0.36,1)',
-        transformStyle: 'preserve-3d',
-        ...style,
-      }}>
-      {children}
-    </div>
-  );
+const T: Record<Lang, Record<string, string>> = {
+  uz: {
+    h1a: 'Ingliz tilini',
+    h1b: "professionallardan o'rganing!",
+    sub: "Ism va raqamingizni qoldiring — siz bilan bog'lanib, kurs haqida batafsil ma'lumot beramiz",
+    name: 'Ism va familiya',
+    namePh: 'Ismingiz',
+    phone: 'Telefon raqam',
+    course: 'Kursni tanlang',
+    branch: 'Filialni tanlang',
+    comment: 'Izoh (ixtiyoriy)',
+    send: 'Ariza yuborish',
+    sending: 'Yuborilmoqda',
+    eName: 'Ism va familiyani kiriting',
+    ePhone: "Telefon raqamni to'liq kiriting",
+    eCourse: 'Kursni tanlang',
+    eBranch: 'Filialni tanlang',
+    eSend: "Yuborib bo'lmadi. Internetni tekshirib, qayta urinib ko'ring",
+    eMany: "Juda ko'p urinish bo'ldi. Birozdan so'ng qayta urinib ko'ring",
+    eLoad: "Ma'lumotlarni yuklab bo'lmadi",
+    retry: 'Qayta urinish',
+    doneT: 'Arizangiz qabul qilindi',
+    doneP: "Tez orada operatorimiz siz bilan bog'lanadi.",
+    again: 'Yana ariza yuborish',
+    lang: 'Til',
+  },
+  ru: {
+    h1a: 'Изучайте английский',
+    h1b: 'у профессионалов!',
+    sub: 'Оставьте имя и номер — мы свяжемся с вами и подробно расскажем о курсе',
+    name: 'Имя и фамилия',
+    namePh: 'Ваше имя',
+    phone: 'Номер телефона',
+    course: 'Выберите курс',
+    branch: 'Выберите филиал',
+    comment: 'Комментарий (необязательно)',
+    send: 'Отправить заявку',
+    sending: 'Отправляем',
+    eName: 'Введите имя и фамилию',
+    ePhone: 'Введите номер полностью',
+    eCourse: 'Выберите курс',
+    eBranch: 'Выберите филиал',
+    eSend: 'Не удалось отправить. Проверьте интернет и попробуйте снова',
+    eMany: 'Слишком много попыток. Попробуйте чуть позже',
+    eLoad: 'Не удалось загрузить данные',
+    retry: 'Повторить',
+    doneT: 'Заявка принята',
+    doneP: 'Наш оператор скоро свяжется с вами.',
+    again: 'Отправить ещё одну заявку',
+    lang: 'Язык',
+  },
+  en: {
+    h1a: 'Learn English',
+    h1b: 'from the professionals!',
+    sub: "Leave your name and number — we'll get in touch and tell you everything about the course",
+    name: 'Full name',
+    namePh: 'Your name',
+    phone: 'Phone number',
+    course: 'Choose a course',
+    branch: 'Choose a branch',
+    comment: 'Comment (optional)',
+    send: 'Send application',
+    sending: 'Sending',
+    eName: 'Enter your full name',
+    ePhone: 'Enter the full phone number',
+    eCourse: 'Choose a course',
+    eBranch: 'Choose a branch',
+    eSend: "Couldn't send it. Check your connection and try again",
+    eMany: 'Too many attempts. Please try again in a moment',
+    eLoad: "Couldn't load the form",
+    retry: 'Try again',
+    doneT: 'Application received',
+    doneP: 'Our operator will contact you shortly.',
+    again: 'Send another application',
+    lang: 'Language',
+  },
 }
 
-function Spinner({ color = 'white' }: { color?: string }) {
-  return <span style={{ display: 'inline-block', width: '16px', height: '16px', border: `2.5px solid ${color}40`, borderTopColor: color, borderRadius: '50%', animation: 'spin 0.7s linear infinite', verticalAlign: 'middle', marginRight: '8px' }} />;
-}
-
-function FloatingShapes() {
-  return (
-    <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden', zIndex: 0 }}>
-      <div style={{ position: 'absolute', width: '300px', height: '300px', background: 'radial-gradient(circle, rgba(255,255,255,0.08) 0%, transparent 70%)', borderRadius: '50%', top: '-80px', right: '-60px', animation: 'float 8s ease-in-out infinite' }} />
-      <div style={{ position: 'absolute', width: '200px', height: '200px', background: 'radial-gradient(circle, rgba(255,255,255,0.05) 0%, transparent 70%)', borderRadius: '50%', bottom: '10%', left: '-60px', animation: 'float2 7s ease-in-out infinite' }} />
-      <div style={{ position: 'absolute', width: '140px', height: '140px', background: 'radial-gradient(circle, rgba(255,255,255,0.05) 0%, transparent 70%)', borderRadius: '50%', bottom: '40%', right: '-30px', animation: 'float 9s ease infinite 2s' }} />
-    </div>
-  );
-}
-
-const confettiColors = ['#6366F1', '#EC4899', '#F59E0B', '#10B981', '#3B82F6', '#8B5CF6', '#EF4444', '#14B8A6'];
-function Confetti() {
-  return (
-    <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 100, overflow: 'hidden' }}>
-      {Array.from({ length: 50 }).map((_, i) => (
-        <div key={i} style={{
-          position: 'absolute', left: `${Math.random() * 100}%`, top: '-20px',
-          width: `${6 + Math.random() * 8}px`, height: `${6 + Math.random() * 8}px`,
-          backgroundColor: confettiColors[Math.floor(Math.random() * confettiColors.length)],
-          borderRadius: Math.random() > 0.5 ? '50%' : '2px',
-          animation: `confetti-fall ${2 + Math.random() * 3}s linear ${Math.random() * 1.5}s both`,
-        }} />
-      ))}
-    </div>
-  );
-}
-
-function CenterLogo({ logo, name }: { logo?: string | null; name: string }) {
-  const [imgError, setImgError] = useState(false);
-
-  if (logo && !imgError) {
-    return (
-      <img src={`${API_URL}/uploads/centers/${logo}`} alt={name}
-        onError={() => setImgError(true)}
-        style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }}
-      />
-    );
-  }
-
-  return (
-    <div style={{ width: '100%', height: '100%', background: 'linear-gradient(135deg, #6366F1, #8B5CF6)', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%' }}>
-      <span style={{ color: 'white', fontSize: '28px', fontWeight: 900, lineHeight: 1 }}>
-        {name?.charAt(0)?.toUpperCase() || 'O'}
-      </span>
-    </div>
-  );
-}
-
-function LoadingPage() {
-  return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(135deg, #6366F1, #4F46E5, #3730A3)', backgroundSize: '200% 200%', animation: 'bgShift 4s ease infinite' }}>
-      <div style={{ textAlign: 'center' }}>
-        <div style={{ width: '48px', height: '48px', margin: '0 auto 16px', border: '3px solid rgba(255,255,255,0.25)', borderTopColor: 'white', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
-        <p style={{ color: 'white', fontSize: '14px', fontWeight: 600, fontFamily: "'Nunito',sans-serif" }}>Yuklanmoqda...</p>
-      </div>
-    </div>
-  );
-}
-
-function Wave({ color = 'white' }: { color?: string }) {
-  return (
-    <svg viewBox="0 0 1440 80" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none"
-      style={{ display: 'block', position: 'relative', zIndex: 2, width: '100%', height: '56px', marginBottom: '-2px' }}>
-      <path d="M0,40 C180,60 300,10 480,36 C660,62 780,12 960,32 C1140,52 1260,14 1440,38 L1440,80 L0,80 Z" fill={color} opacity="0.25" />
-      <path d="M0,52 C200,24 350,62 560,42 C770,22 880,56 1080,38 C1230,24 1350,52 1440,46 L1440,80 L0,80 Z" fill={color} opacity="0.35" />
-      <path d="M0,64 C240,42 400,72 600,56 C800,40 920,66 1120,52 C1280,40 1380,62 1440,58 L1440,80 L0,80 Z" fill={color} />
+/* ───────── ikonkalar ───────── */
+const I = {
+  user: (
+    <svg className="ap-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4.5 20c.9-3.6 4-5.5 7.5-5.5s6.6 1.9 7.5 5.5" />
     </svg>
-  );
+  ),
+  phone: (
+    <svg className="ap-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M6.6 3.5 9 3l1.7 4.4-1.9 1.3a11 11 0 0 0 5.8 5.8l1.3-1.9L20.3 14l-.5 2.4a2.5 2.5 0 0 1-2.7 2A15.6 15.6 0 0 1 4.6 6.2a2.5 2.5 0 0 1 2-2.7Z" />
+    </svg>
+  ),
+  book: (
+    <svg className="ap-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 0 4 20.5v-15Z" />
+      <path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 1 1.5 1.5v-15Z" />
+    </svg>
+  ),
+  pin: (
+    <svg className="ap-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" />
+      <circle cx="12" cy="10" r="2.4" />
+    </svg>
+  ),
+  chat: (
+    <svg className="ap-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4A2.5 2.5 0 0 1 4 13.5v-7Z" />
+    </svg>
+  ),
+  chev: (
+    <svg className="ap-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  ),
+  tick: (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="m5 12.5 4.5 4.5L19 7.5" />
+    </svg>
+  ),
+  down: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 4v15m0 0-6-6m6 6 6-6" />
+    </svg>
+  ),
+  arrow: (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M5 12h14m0 0-6-6m6 6-6 6" />
+    </svg>
+  ),
+  warn: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7.5v5.5M12 16.5v.01" />
+    </svg>
+  ),
 }
 
-function LeadLandingPage() {
-  const searchParams = useSearchParams();
-  const token = searchParams.get('token');
-  const sourceCode = searchParams.get('source');
-  const coursesParam = searchParams.get('courses');
-  const urlCenterName = searchParams.get('cname');
-  const urlCenterLogo = searchParams.get('clogo');
+/* ───────── yordamchilar ───────── */
+function formatPhone(digits: string) {
+  const d = digits.slice(0, 9)
+  const parts = [d.slice(0, 2), d.slice(2, 5), d.slice(5, 7), d.slice(7, 9)].filter(Boolean)
+  return parts.join(' ')
+}
+function onlyNational(raw: string) {
+  let d = raw.replace(/\D/g, '')
+  if (d.startsWith('998') && d.length > 9) d = d.slice(3)
+  return d.slice(0, 9)
+}
+const FALLBACK_LOGO = '/logo.jpg'
+function logoSrc(logo: string | null | undefined) {
+  if (!logo) return FALLBACK_LOGO
+  if (/^https?:/i.test(logo)) return logo
+  return `${API_URL}/uploads/centers/${logo}`
+}
 
-  const [centerName, setCenterName] = useState<string | null>(urlCenterName || null);
-  const [centerLogo, setCenterLogo] = useState<string | null>(urlCenterLogo || null);
-  const [errorMessage, setErrorMessage] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [success, setSuccess] = useState(false);
-  const [fieldError, setFieldError] = useState('');
-  const [sourcePlatform, setSourcePlatform] = useState<string | null>(null);
-  const [sourceName, setSourceName] = useState<string | null>(null);
-  const [courses, setCourses] = useState<string[]>([]);
-  const [selectedCourses, setSelectedCourses] = useState<string[]>([]);
+/* ───────── tanlov ro'yxati (custom select) ───────── */
+function Picker({
+  label, placeholder, icon, items, value, onChange, error,
+}: {
+  label: string
+  placeholder: string
+  icon: React.ReactNode
+  items: { id: string; name: string; hint?: string | null }[]
+  value: string
+  onChange: (id: string) => void
+  error?: string
+}) {
+  const uid = useId()
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0)
+  const [up, setUp] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const btn = useRef<HTMLButtonElement>(null)
+  const list = useRef<HTMLUListElement>(null)
+  const current = items.find((i) => i.id === value)
 
-  const [form, setForm] = useState({
-    first_name: '', last_name: '', phone_number: '',
-  });
+  const openMenu = () => {
+    const r = btn.current?.getBoundingClientRect()
+    if (r) setUp(window.innerHeight - r.bottom < 300 && r.top > 300)
+    setActive(Math.max(0, items.findIndex((i) => i.id === value)))
+    setOpen(true)
+  }
+  const close = useCallback((refocus = true) => {
+    setOpen(false)
+    if (refocus) btn.current?.focus()
+  }, [])
 
   useEffect(() => {
-    if (coursesParam) {
-      const list = coursesParam.split(',').filter(Boolean);
-      setCourses(list);
-      setSelectedCourses(list);
+    if (!open) return
+    const onDown = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false)
     }
-  }, [coursesParam]);
+    document.addEventListener('pointerdown', onDown)
+    return () => document.removeEventListener('pointerdown', onDown)
+  }, [open])
 
   useEffect(() => {
-    if (!token && !sourceCode) {
-      setErrorMessage("Havola noto'g'ri. Token yoki source kodi kerak.");
-      setLoading(false);
-      return;
-    }
+    if (!open) return
+    const ul = list.current
+    const li = ul?.children[active] as HTMLElement | undefined
+    if (!ul || !li) return
+    // faqat ro'yxatning o'zi suriladi (scrollIntoView butun sahifani sakratadi)
+    if (li.offsetTop < ul.scrollTop) ul.scrollTop = li.offsetTop - 6
+    else if (li.offsetTop + li.offsetHeight > ul.scrollTop + ul.clientHeight) ul.scrollTop = li.offsetTop + li.offsetHeight - ul.clientHeight + 6
+  }, [open, active])
 
-    const load = async () => {
-      try {
-        let resolvedToken = token;
-
-        if (token && !centerName) {
-          const c = await leadsApi.getCenterByToken(token);
-          setCenterName(c.name);
-          if (c.logo && !centerLogo) setCenterLogo(c.logo);
-        }
-
-        let sourceCourses: string[] = [];
-        if (sourceCode) {
-          const src = await leadSourcesApi.getByCode(sourceCode);
-          if (src.center) {
-            if (!centerName) setCenterName(src.center.name);
-            if (src.center.logo && !centerLogo) setCenterLogo(src.center.logo);
-          }
-          setSourcePlatform(src.platform);
-          setSourceName(src.name);
-          if (src.courses) {
-            sourceCourses = src.courses.split(',').filter(Boolean);
-          }
-        }
-
-        let availableCourses = sourceCourses;
-
-        const urlCourseList = coursesParam ? coursesParam.split(',').filter(Boolean) : [];
-
-        if (token) {
-          try {
-            const centerCourses = await coursesApi.getByToken(token);
-            if (centerCourses.length > 0) {
-              const names = centerCourses.map(c => c.name);
-              availableCourses = Array.from(new Set([...names, ...sourceCourses]));
-            }
-          } catch {}
-        }
-
-        const finalCourses = urlCourseList.length > 0
-          ? Array.from(new Set([...urlCourseList, ...availableCourses]))
-          : availableCourses;
-
-        if (finalCourses.length > 0) {
-          setCourses(finalCourses);
-          if (urlCourseList.length > 0) {
-            setSelectedCourses(urlCourseList);
-          } else if (sourceCourses.length > 0) {
-            setSelectedCourses(sourceCourses);
-          } else {
-            setSelectedCourses(finalCourses);
-          }
-        }
-
-        setLoading(false);
-      } catch {
-        setErrorMessage("Noto'g'ri havola. Manba topilmadi yoki muddati o'tgan.");
-        setLoading(false);
+  const onKey = (e: React.KeyboardEvent) => {
+    if (!open) {
+      if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) {
+        e.preventDefault()
+        openMenu()
       }
-    };
-    load();
-  }, [token, sourceCode]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!form.first_name || !form.last_name || !form.phone_number) {
-      setFieldError("Iltimos, barcha majburiy maydonlarni to'ldiring");
-      return;
+      return
     }
-    try {
-      setSubmitting(true);
-      setFieldError('');
-      await leadsApi.createPublic({
-        first_name: form.first_name,
-        last_name: form.last_name,
-        phone_number: form.phone_number,
-        courses: selectedCourses.length > 0 ? selectedCourses.join(', ') : undefined,
-        source_platform: sourceCode || undefined,
-        token: token || undefined,
-      });
-      setSuccess(true);
-    } catch (err: any) {
-      setFieldError(err?.response?.data?.message || "Xatolik yuz berdi. Qaytadan urinib ko'ring.");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const inputS: React.CSSProperties = {
-    width: '100%', border: '1.5px solid #E2E8F0', borderRadius: '14px', padding: '13px 16px',
-    fontSize: '15px', fontFamily: 'inherit', fontWeight: 600, color: '#1E293B',
-    backgroundColor: '#F8FAFC', outline: 'none',
-  };
-
-  if (loading) return <LoadingPage />;
-
-  if (errorMessage) return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', fontFamily: "'Nunito','Segoe UI',sans-serif", background: 'linear-gradient(135deg, #FEE2E2, #FEF2F2, #FFF1F2)' }}>
-      <style dangerouslySetInnerHTML={{ __html: globalCSS }} />
-      <Card3D style={{ width: '100%', maxWidth: '420px' }}>
-        <div style={{ borderRadius: '28px', overflow: 'hidden', boxShadow: '0 32px 80px rgba(239,68,68,0.18), 0 4px 16px rgba(0,0,0,0.08)', animation: 'cardIn 0.6s ease both' }}>
-          <div style={{ background: 'linear-gradient(135deg, #EF4444, #DC2626)', padding: '40px 32px 0', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
-            <FloatingShapes />
-            <div style={{ width: '72px', height: '72px', margin: '0 auto 16px', background: 'rgba(255,255,255,0.2)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', zIndex: 1, animation: 'logoAppear 0.6s ease 0.15s both' }}>
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="white"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" /></svg>
-            </div>
-            <h2 style={{ color: 'white', fontSize: '22px', fontWeight: 800, position: 'relative', zIndex: 1, animation: 'fadeUp 0.5s ease 0.25s both' }}>Xatolik</h2>
-            <p style={{ color: 'rgba(255,255,255,0.75)', fontSize: '13px', fontWeight: 600, marginTop: '4px', position: 'relative', zIndex: 1, animation: 'fadeUp 0.5s ease 0.35s both' }}>Havola topilmadi</p>
-            <Wave color="white" />
-          </div>
-          <div style={{ background: 'white', padding: '32px 28px', textAlign: 'center', animation: 'fadeUp 0.5s ease 0.4s both' }}>
-            <p style={{ color: '#6B7280', fontSize: '15px', fontWeight: 600 }}>{errorMessage}</p>
-          </div>
-        </div>
-      </Card3D>
-    </div>
-  );
-
-  if (success) return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', fontFamily: "'Nunito','Segoe UI',sans-serif", background: 'linear-gradient(135deg, #D1FAE5, #ECFDF5, #F0FDF4)' }}>
-      <style dangerouslySetInnerHTML={{ __html: globalCSS }} />
-      <Confetti />
-      <Card3D style={{ width: '100%', maxWidth: '440px' }}>
-        <div style={{ borderRadius: '28px', overflow: 'hidden', boxShadow: '0 32px 80px rgba(16,185,129,0.18), 0 4px 16px rgba(0,0,0,0.08)', animation: 'cardIn 0.6s ease both' }}>
-          <div style={{ background: 'linear-gradient(135deg, #10B981, #059669)', padding: '40px 32px 0', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
-            <FloatingShapes />
-            <div style={{ width: '80px', height: '80px', margin: '0 auto 16px', background: 'rgba(255,255,255,0.2)', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', zIndex: 1, animation: 'pulse-ring 2s ease infinite, logoAppear 0.6s ease 0.15s both' }}>
-              <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ strokeDasharray: '30', strokeDashoffset: '30', animation: 'checkDraw 0.5s ease 0.5s forwards' }}>
-                <polyline points="20 6 9 17 4 12" />
-              </svg>
-            </div>
-            <h2 style={{ color: 'white', fontSize: '24px', fontWeight: 800, position: 'relative', zIndex: 1, animation: 'fadeUp 0.5s ease 0.3s both' }}>Muvaffaqiyat!</h2>
-            <p style={{ color: 'rgba(255,255,255,0.8)', fontSize: '13px', fontWeight: 600, marginTop: '4px', position: 'relative', zIndex: 1, animation: 'fadeUp 0.5s ease 0.4s both' }}>Xabaringiz qabul qilindi</p>
-            <Wave color="white" />
-          </div>
-          <div style={{ background: 'white', padding: '36px 28px 32px', textAlign: 'center', animation: 'fadeUp 0.5s ease 0.45s both' }}>
-            <p style={{ color: '#1E293B', fontSize: '18px', fontWeight: 800, marginBottom: '8px' }}>Tez orada siz bilan bog'lanamiz!</p>
-            <p style={{ color: '#6B7280', fontSize: '14px', fontWeight: 500 }}>Murojaatingiz uchun rahmat.</p>
-          </div>
-        </div>
-      </Card3D>
-    </div>
-  );
+    if (e.key === 'Escape') { e.preventDefault(); close() }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(items.length - 1, a + 1)) }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)) }
+    else if (e.key === 'Home') { e.preventDefault(); setActive(0) }
+    else if (e.key === 'End') { e.preventDefault(); setActive(items.length - 1) }
+    else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      const it = items[active]
+      if (it) { onChange(it.id); close() }
+    } else if (e.key === 'Tab') setOpen(false)
+  }
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', fontFamily: "'Nunito','Segoe UI',sans-serif", background: 'linear-gradient(135deg, #EEF2FF 0%, #E0E7FF 30%, #F0F4FF 60%, #F5F3FF 100%)', backgroundSize: '400% 400%', animation: 'bgShift 12s ease infinite' }}>
-      <style dangerouslySetInnerHTML={{ __html: globalCSS }} />
-
-      <FloatingShapes />
-
-      <Card3D style={{ width: '100%', maxWidth: '460px', position: 'relative', zIndex: 1 }}>
-        <div style={{ borderRadius: '28px', overflow: 'hidden', boxShadow: '0 32px 80px rgba(79,70,229,0.18), 0 4px 20px rgba(0,0,0,0.06)', animation: 'cardIn 0.6s ease both' }}>
-          {/* ═══════════ HEADER ═══════════ */}
-          <div style={{ background: 'linear-gradient(150deg, #4F46E5 0%, #6366F1 30%, #7C3AED 70%, #8B5CF6 100%)', padding: '36px 28px 0', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
-            {/* Decorative blobs */}
-            <div style={{ position: 'absolute', width: '180px', height: '180px', background: 'rgba(255,255,255,0.06)', borderRadius: '50%', top: '-60px', right: '-50px', animation: 'blob 8s ease-in-out infinite' }} />
-            <div style={{ position: 'absolute', width: '120px', height: '120px', background: 'rgba(255,255,255,0.04)', borderRadius: '50%', bottom: '20px', left: '-40px', animation: 'blob 8s ease-in-out infinite 2s' }} />
-
-            {/* Logo */}
-            <div style={{ width: '80px', height: '80px', margin: '0 auto 14px', position: 'relative', zIndex: 2, animation: 'logoAppear 0.7s cubic-bezier(0.22,1,0.36,1) 0.1s both' }}>
-              <div style={{ position: 'absolute', inset: '-6px', borderRadius: '50%', background: 'rgba(255,255,255,0.25)', animation: 'pulse-ring 3s ease infinite' }} />
-              <div style={{ width: '100%', height: '100%', borderRadius: '50%', overflow: 'hidden', border: '3px solid rgba(255,255,255,0.4)', boxShadow: '0 0 30px rgba(255,255,255,0.2)', position: 'relative', zIndex: 1 }}>
-                <CenterLogo logo={centerLogo} name={centerName || ''} />
-              </div>
-            </div>
-
-            {/* Center name */}
-            <h2 style={{ color: 'white', fontSize: '24px', fontWeight: 900, letterSpacing: '-0.3px', lineHeight: 1.2, position: 'relative', zIndex: 2, animation: 'fadeUp 0.5s ease 0.2s both' }}>
-              {centerName || "Ro'yxatdan o'tish"}
-            </h2>
-
-            {/* Subtitle */}
-            <p style={{ color: 'rgba(255,255,255,0.8)', fontSize: '13px', fontWeight: 600, marginTop: '6px', position: 'relative', zIndex: 2, animation: 'fadeUp 0.5s ease 0.3s both' }}>
-              {sourceName ? `${sourceName} orqali` : "Kursga yozilish uchun ma'lumotlaringizni qoldiring"}
-            </p>
-
-            {/* Course badges */}
-            {courses.length > 0 && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px', marginTop: '14px', marginBottom: '6px', position: 'relative', zIndex: 2 }}>
-                {courses.map((c, i) => (
-                  <span key={i} className="course-badge" style={{ animationDelay: `${0.35 + i * 0.08}s` }}>
-                    {c}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            <Wave color="white" />
-          </div>
-
-          {/* ═══════════ FORM BODY ═══════════ */}
-          <div style={{ background: 'white', padding: '24px 28px 28px', animation: 'fadeUp 0.5s ease 0.35s both' }}>
-            {fieldError && (
-              <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '12px', padding: '10px 14px', color: '#DC2626', fontSize: '13px', fontWeight: 600, marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z" /></svg>
-                {fieldError}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit}>
-              <div style={{ display: 'flex', gap: '12px', marginBottom: '14px' }}>
-                <div style={{ flex: 1 }}>
-                  <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#64748B', letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: '6px' }}>
-                    Ism <span style={{ color: '#EF4444' }}>*</span>
-                  </label>
-                  <input className="landing-input" style={inputS} type="text" placeholder="Ismingiz"
-                    value={form.first_name}
-                    onChange={e => setForm({ ...form, first_name: e.target.value })} required />
-                </div>
-                <div style={{ flex: 1 }}>
-                  <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#64748B', letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: '6px' }}>
-                    Familiya <span style={{ color: '#EF4444' }}>*</span>
-                  </label>
-                  <input className="landing-input" style={inputS} type="text" placeholder="Familiyangiz"
-                    value={form.last_name}
-                    onChange={e => setForm({ ...form, last_name: e.target.value })} required />
-                </div>
-              </div>
-
-              <div style={{ marginBottom: '14px' }}>
-                <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#64748B', letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: '6px' }}>
-                  Telefon raqam <span style={{ color: '#EF4444' }}>*</span>
-                </label>
-                <input className="landing-input" style={inputS} type="tel" placeholder="+998 90 123 45 67"
-                  value={form.phone_number}
-                  onChange={e => setForm({ ...form, phone_number: e.target.value })} required />
-              </div>
-
-<div style={{ marginBottom: '20px' }}>
-                <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#64748B', letterSpacing: '0.5px', textTransform: 'uppercase', marginBottom: '6px' }}>
-                  Kurslar
-                </label>
-                {courses.length > 0 ? (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                    {courses.map((c, i) => {
-                      const selected = selectedCourses.includes(c);
-                      return (
-                        <button key={i} type="button" onClick={() => {
-                          setSelectedCourses(prev =>
-                            prev.includes(c) ? prev.filter(x => x !== c) : [...prev, c]
-                          );
-                        }}
-                          style={{
-                            display: 'inline-flex', alignItems: 'center', gap: '6px',
-                            padding: '10px 14px', borderRadius: '12px', cursor: 'pointer',
-                            fontFamily: 'inherit', fontSize: '13px', fontWeight: 700,
-                            border: selected ? '2px solid #6366F1' : '1.5px solid #E2E8F0',
-                            background: selected ? '#EEF2FF' : '#F8FAFC',
-                            color: selected ? '#4F46E5' : '#64748B',
-                            transition: 'all 0.2s',
-                          }}>
-                          <span style={{
-                            width: '18px', height: '18px', borderRadius: '6px', display: 'flex',
-                            alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                            background: selected ? '#6366F1' : 'white',
-                            border: selected ? 'none' : '2px solid #CBD5E1',
-                            transition: 'all 0.2s',
-                          }}>
-                            {selected && (
-                              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
-                                <polyline points="20 6 9 17 4 12" />
-                              </svg>
-                            )}
-                          </span>
-                          {c}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p style={{ fontSize: '13px', color: '#94A3B8', fontWeight: 600, background: '#F8FAFC', border: '1.5px dashed #CBD5E1', borderRadius: '12px', padding: '14px' }}>
-                    Ushbu manbadan kurslar ro'yxati mavjud emas
-                  </p>
-                )}
-              </div>
-
-              <button className="submit-btn" type="submit" disabled={submitting}
-                style={{ width: '100%', padding: '15px', borderRadius: '16px', border: 'none', background: 'linear-gradient(135deg, #6366F1 0%, #4F46E5 100%)', color: 'white', fontFamily: 'inherit', fontSize: '16px', fontWeight: 800, cursor: 'pointer', boxShadow: '0 8px 24px rgba(99,102,241,0.35)', letterSpacing: '0.2px' }}>
-                {submitting ? <><Spinner /> Yuborilmoqda...</> : "Yuborish"}
-              </button>
-            </form>
-          </div>
-        </div>
-      </Card3D>
+    <div className="ap-field" data-bad={!!error} ref={root}>
+      {icon}
+      <button
+        ref={btn}
+        type="button"
+        className="ap-trigger"
+        data-empty={!current}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={`${uid}-l`}
+        aria-label={label}
+        aria-invalid={!!error}
+        onClick={() => (open ? close(false) : openMenu())}
+        onKeyDown={onKey}
+      >
+        <span className="ap-trigger-text">{current ? current.name : placeholder}</span>
+      </button>
+      {I.chev}
+      {open && (
+        <ul ref={list} id={`${uid}-l`} role="listbox" aria-label={label} className="ap-menu" data-up={up}>
+          {items.map((it, i) => (
+            <li
+              key={it.id}
+              role="option"
+              aria-selected={it.id === value}
+              data-active={i === active}
+              className="ap-opt"
+              onPointerEnter={() => setActive(i)}
+              onClick={() => { onChange(it.id); close() }}
+            >
+              <span className="ap-opt-main">
+                {it.name}
+                {it.hint ? <small>{it.hint}</small> : null}
+              </span>
+              {it.id === value ? I.tick : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      {error ? <p className="ap-err" role="alert">{error}</p> : null}
     </div>
-  );
+  )
 }
 
-export default function LeadLandingPageWrapper() {
+/* ───────── sahifa ───────── */
+function LandingInner() {
+  const sp = useSearchParams()
+  const token = sp.get('token') || ''
+  const sourceCode = sp.get('source') || ''
+  const urlName = sp.get('cname') || ''
+  const urlLogo = sp.get('clogo') || ''
+  const coursesParam = sp.get('courses') || ''
+  const [srcCourses, setSrcCourses] = useState<string[] | null>(null)
+  const [lang, setLang] = useState<Lang>('uz')
+  const t = T[lang]
+
+  const [info, setInfo] = useState<Info | null>(null)
+  const [loadErr, setLoadErr] = useState(false)
+  const [reload, setReload] = useState(0)
+  const [logoBad, setLogoBad] = useState(false)
+
+  const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [course, setCourse] = useState('')
+  const [branch, setBranch] = useState('')
+  const [comment, setComment] = useState('')
+  const [hp, setHp] = useState('')
+  const [errs, setErrs] = useState<Record<string, string>>({})
+  const [sending, setSending] = useState(false)
+  const [failMsg, setFailMsg] = useState('')
+  const [done, setDone] = useState<{ course?: string; branch?: string } | null>(null)
+
+    const [cur, setCur] = useState(0)
+  const [paused, setPaused] = useState(false)
+
+  // til: standart o'zbekcha; mijoz tanlagan til eslab qolinadi
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('ap.lang') as Lang | null
+      if (saved && T[saved] && saved !== 'uz') setLang(saved)
+    } catch {}
+  }, [])
+  useEffect(() => {
+    document.documentElement.lang = lang
+  }, [lang])
+  const pickLang = (l: Lang) => {
+    setLang(l)
+    try { localStorage.setItem('ap.lang', l) } catch {}
+  }
+
+  // markaz, filial va kurslar
+  useEffect(() => {
+    let dead = false
+    setLoadErr(false)
+    if (!token) { setLoadErr(true); return }
+    fetch(`${API_URL}/lead-form/${encodeURIComponent(token)}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((d: Info) => {
+        if (dead) return
+        setInfo(d)
+        const qc = sp.get('course')
+        const qb = sp.get('branch')
+        if (qc && d.courses.some((c) => String(c.id) === qc)) setCourse(qc)
+        if (qb && d.branches.some((b) => String(b.id) === qb)) setBranch(qb)
+        else if (d.branches.length === 1) setBranch(String(d.branches[0].id))
+      })
+      .catch(() => !dead && setLoadErr(true))
+    return () => { dead = true }
+  }, [token, reload, sp])
+
+  // Lid manbasi (admin: Lid manbalari) kurslarni cheklashi mumkin
+  useEffect(() => {
+    let dead = false
+    const fromUrl = coursesParam.split(',').map((x) => x.trim()).filter(Boolean)
+    if (!sourceCode) { setSrcCourses(fromUrl.length ? fromUrl : null); return }
+    fetch(`${API_URL}/lead-sources/by-code/${encodeURIComponent(sourceCode)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (dead) return
+        const list = String(d?.courses || '').split(',').map((x: string) => x.trim()).filter(Boolean)
+        setSrcCourses(list.length ? list : fromUrl.length ? fromUrl : null)
+      })
+      .catch(() => !dead && setSrcCourses(fromUrl.length ? fromUrl : null))
+    return () => { dead = true }
+  }, [sourceCode, coursesParam])
+
+  // Markazning o'z rasmlari (bo'lmasa slayder umuman chiqmaydi)
+  const slides = useMemo(() => (info?.slides || []).map((f) => `${API_URL}/uploads/centers/${f}`), [info])
+
+  const reduced = useMemo(
+    () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+    [],
+  )
+  useEffect(() => {
+    if (slides.length < 2 || paused || reduced) return
+    const id = window.setTimeout(() => setCur((c) => (c + 1) % slides.length), SLIDE_MS)
+    return () => window.clearTimeout(id)
+  }, [slides, cur, paused, reduced])
+  useEffect(() => {
+    const onVis = () => setPaused(document.hidden)
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [])
+
+  const courseItems = useMemo(() => {
+    const all = (info?.courses || []).map((c) => ({ id: String(c.id), name: c.name }))
+    if (!srcCourses) return all
+    const want = srcCourses.map((x) => x.toLowerCase())
+    const some = all.filter((c) => want.includes(c.name.toLowerCase()))
+    return some.length ? some : all
+  }, [info, srcCourses])
+  // bitta kurs qolsa avtomatik tanlanadi
+  useEffect(() => {
+    if (courseItems.length === 1 && !course) setCourse(courseItems[0].id)
+  }, [courseItems, course])
+  const branchItems = useMemo(
+    () => (info?.branches || []).map((b) => ({ id: String(b.id), name: b.name, hint: b.location })),
+    [info],
+  )
+
+  const validate = () => {
+    const e: Record<string, string> = {}
+    if (name.replace(/\s+/g, ' ').trim().length < 2) e.name = t.eName
+    if (phone.length !== 9) e.phone = t.ePhone
+    if (courseItems.length && !course) e.course = t.eCourse
+    if (branchItems.length && !branch) e.branch = t.eBranch
+    return e
+  }
+
+  const submit = async (ev: React.FormEvent) => {
+    ev.preventDefault()
+    if (sending) return
+    setFailMsg('')
+    const e = validate()
+    setErrs(e)
+    if (Object.keys(e).length) {
+      const first = ['name', 'phone', 'course', 'branch'].find((k) => e[k])
+      document.querySelector<HTMLElement>(`[data-f="${first}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      return
+    }
+    setSending(true)
+    try {
+      const r = await fetch(`${API_URL}/lead-form/${encodeURIComponent(token)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name,
+          phone: `+998${phone}`,
+          course_id: course || undefined,
+          branch_id: branch || undefined,
+          comment: comment.trim() || undefined,
+          website: hp,
+          source: sourceCode || sp.get('utm_source') || undefined,
+        }),
+      })
+      if (r.status === 429) { setFailMsg(t.eMany); return }
+      if (!r.ok) {
+        const body = await r.json().catch(() => null)
+        setFailMsg(r.status === 400 && body?.message && typeof body.message === 'string' ? body.message : t.eSend)
+        return
+      }
+      setDone({
+        course: courseItems.find((c) => c.id === course)?.name,
+        branch: branchItems.find((b) => b.id === branch)?.name,
+      })
+    } catch {
+      setFailMsg(t.eSend)
+    } finally {
+      setSending(false)
+    }
+  }
+
+  const again = () => {
+    setDone(null)
+    setName('')
+    setPhone('')
+    setComment('')
+    setCourse('')
+    if (branchItems.length !== 1) setBranch('')
+    setErrs({})
+  }
+
+  const brandWords = (info?.name || urlName || 'Learning Center').trim().split(/\s+/)
+  const brandMain = brandWords[0]
+  const brandSub = brandWords.slice(1).join(' ')
+  const logo = logoSrc(info?.logo || urlLogo)
+  const realLogo = !!(info?.logo || urlLogo) && !logoBad
+
   return (
-    <Suspense fallback={<LoadingPage />}>
-      <LeadLandingPage />
+    <div className={`ap ${sans.variable} ${display.variable}`} style={{ fontFamily: 'var(--ap-sans), system-ui, sans-serif' }}>
+      <main className="ap-wrap">
+        <header className="ap-head">
+          <div className="ap-brand">
+            <span className="ap-logo" data-full={realLogo}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={logo} alt="" onError={(e) => { setLogoBad(true); (e.currentTarget as HTMLImageElement).src = FALLBACK_LOGO }} />
+            </span>
+            <span className="ap-brand-text">
+              <span className="ap-brand-name">{brandMain}</span>
+              {brandSub ? <span className="ap-brand-sub">{brandSub}</span> : null}
+            </span>
+          </div>
+          <div className="ap-lang" role="group" aria-label={t.lang}>
+            {(['uz', 'ru', 'en'] as Lang[]).map((l) => (
+              <button key={l} type="button" aria-pressed={lang === l} onClick={() => pickLang(l)}>
+                {l.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        </header>
+
+        <div className="ap-rise">
+          {slides.length > 0 && (
+            <div
+              className="ap-slider"
+              onPointerEnter={() => setPaused(true)}
+              onPointerLeave={() => setPaused(false)}
+              style={{ ['--ap-dur' as string]: `${SLIDE_MS}ms` }}
+            >
+              {slides.map((s, i) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={s} src={s} alt="" className="ap-slide" data-on={i === cur} loading={i === 0 ? 'eager' : 'lazy'} />
+              ))}
+              <div className="ap-slider-shade" />
+              {slides.length > 1 && (
+                <div className="ap-bars">
+                  {slides.map((s, i) => (
+                    <button
+                      key={s}
+                      type="button"
+                      className="ap-bar"
+                      aria-label={`${i + 1}`}
+                      data-on={i === cur}
+                      data-done={i < cur}
+                      style={paused && i === cur ? { animationPlayState: 'paused' } : undefined}
+                      onClick={() => setCur(i)}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {done ? (
+            <section className="ap-done" aria-live="polite">
+              <div className="ap-check">
+                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                  <path d="m5 12.5 4.5 4.5L19 7.5" />
+                </svg>
+              </div>
+              <h2>{t.doneT}</h2>
+              <p>{t.doneP}</p>
+              {(done.course || done.branch) && (
+                <div className="ap-sum">
+                  {done.course ? <span className="ap-chip">{done.course}</span> : null}
+                  {done.branch ? <span className="ap-chip">{done.branch}</span> : null}
+                </div>
+              )}
+              <button type="button" className="ap-again" onClick={again}>{t.again}</button>
+            </section>
+          ) : (
+            <section>
+              <h1 className="ap-h1">
+                <span className="ap-grad">{t.h1a}</span> <span>{t.h1b}</span>
+              </h1>
+              <p className="ap-sub">
+                {I.down}
+                <span>{t.sub}</span>
+              </p>
+
+              {loadErr ? (
+                <div className="ap-form">
+                  <div className="ap-fail" role="alert">
+                    {I.warn}
+                    <span>{t.eLoad}</span>
+                  </div>
+                  <button type="button" className="ap-retry" onClick={() => setReload((n) => n + 1)}>{t.retry}</button>
+                </div>
+              ) : (
+                <form className="ap-form" onSubmit={submit} noValidate>
+                  <input className="ap-hp" tabIndex={-1} autoComplete="off" aria-hidden name="website" value={hp} onChange={(e) => setHp(e.target.value)} />
+
+                  <div className="ap-field" data-bad={!!errs.name} data-f="name">
+                    <label className="ap-label" htmlFor="ap-name">{t.name}</label>
+                    {I.user}
+                    <input
+                      id="ap-name"
+                      className="ap-input"
+                      autoComplete="name"
+                      placeholder={t.namePh}
+                      maxLength={120}
+                      value={name}
+                      aria-invalid={!!errs.name}
+                      onChange={(e) => { setName(e.target.value); if (errs.name) setErrs((p) => ({ ...p, name: '' })) }}
+                    />
+                    {errs.name ? <p className="ap-err" role="alert">{errs.name}</p> : null}
+                  </div>
+
+                  <div className="ap-field" data-bad={!!errs.phone} data-f="phone">
+                    <label className="ap-label" htmlFor="ap-phone">{t.phone}</label>
+                    {I.phone}
+                    <span className="ap-phone-pre">+998</span>
+                    <input
+                      id="ap-phone"
+                      className="ap-input"
+                      data-phone="true"
+                      type="tel"
+                      inputMode="numeric"
+                      autoComplete="tel-national"
+                      placeholder="90 123 45 67"
+                      value={formatPhone(phone)}
+                      aria-invalid={!!errs.phone}
+                      onChange={(e) => { setPhone(onlyNational(e.target.value)); if (errs.phone) setErrs((p) => ({ ...p, phone: '' })) }}
+                    />
+                    {errs.phone ? <p className="ap-err" role="alert">{errs.phone}</p> : null}
+                  </div>
+
+                  {!info ? (
+                    <>
+                      <div className="ap-skel" />
+                      <div className="ap-skel" />
+                    </>
+                  ) : (
+                    <>
+                      {courseItems.length > 0 && (
+                        <div data-f="course">
+                          <Picker
+                            label={t.course}
+                            placeholder={t.course}
+                            icon={I.book}
+                            items={courseItems}
+                            value={course}
+                            error={errs.course}
+                            onChange={(v) => { setCourse(v); setErrs((p) => ({ ...p, course: '' })) }}
+                          />
+                        </div>
+                      )}
+                      {branchItems.length > 0 && (
+                        <div data-f="branch">
+                          <Picker
+                            label={t.branch}
+                            placeholder={t.branch}
+                            icon={I.pin}
+                            items={branchItems}
+                            value={branch}
+                            error={errs.branch}
+                            onChange={(v) => { setBranch(v); setErrs((p) => ({ ...p, branch: '' })) }}
+                          />
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  <div className="ap-field" data-area="true">
+                    <label className="ap-label" htmlFor="ap-comment">{t.comment}</label>
+                    {I.chat}
+                    <textarea
+                      id="ap-comment"
+                      className="ap-input"
+                      placeholder={t.comment}
+                      maxLength={250}
+                      value={comment}
+                      onChange={(e) => setComment(e.target.value)}
+                    />
+                  </div>
+
+                  {failMsg ? (
+                    <div className="ap-fail" role="alert">
+                      {I.warn}
+                      <span>{failMsg}</span>
+                    </div>
+                  ) : null}
+
+                  <button type="submit" className="ap-btn" disabled={sending || !info}>
+                    {sending ? (
+                      <>
+                        <span className="ap-spin" aria-hidden />
+                        {t.sending}
+                      </>
+                    ) : (
+                      <>
+                        {t.send}
+                        {I.arrow}
+                      </>
+                    )}
+                  </button>
+                </form>
+              )}
+            </section>
+          )}
+        </div>
+
+        <p className="ap-foot">© {brandWords.join(' ')}</p>
+      </main>
+    </div>
+  )
+}
+
+export default function LeadLandingPage() {
+  return (
+    <Suspense fallback={null}>
+      <LandingInner />
     </Suspense>
-  );
+  )
 }

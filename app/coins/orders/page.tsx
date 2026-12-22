@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Check, Coins, Gift, Loader2, Package, Phone, Undo2 } from 'lucide-react';
+import { Check, Coins, Gift, Loader2, Package, Pencil, Phone, Plus, Undo2 } from 'lucide-react';
+import { ProductDialog, SUGGESTED_CATEGORIES } from '@/components/coins/ProductDialog';
 import Layout from '@/components/Layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -28,6 +29,7 @@ export default function CoinOrdersPage() {
   const [tab, setTab] = useState<St | 'products'>('pending');
   const [cancel, setCancel] = useState<CoinOrder | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
+  const [editing, setEditing] = useState<MarketProduct | 'new' | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -59,7 +61,7 @@ export default function CoinOrdersPage() {
   return (
     <Layout>
       <div className="mx-auto w-full max-w-4xl space-y-5 p-4 md:p-6">
-        <PageHead title="Coin market" sub="O‘quvchilar coinga mahsulot buyurtma qiladi. Sovg‘ani bergach «Berildi»ni bosing. Bekor qilsangiz coin o‘quvchiga qaytadi." />
+        <PageHead title="Coin market" sub="Mahsulotlarni shu yerda qo‘shasiz. O‘quvchi coinga buyurtma beradi; sovg‘ani bergach «Berildi»ni bosing, bekor qilsangiz coin qaytadi." />
 
         <div role="tablist" aria-label="Buyurtmalar" className="lg-chrome flex gap-0.5 overflow-x-auto rounded-[14px] p-1">
           {([...(Object.keys(ST) as St[]), 'products'] as const).map((k) => (
@@ -78,28 +80,47 @@ export default function CoinOrdersPage() {
 
         {tab === 'products' ? (
           <section className="space-y-3">
-            <p className="text-[13px] text-[var(--muted-foreground)]">Mahsulot, narx va qoldiqni platforma administratori boshqaradi. O‘zgartirish kerak bo‘lsa, unga yozing.</p>
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {products === null && [0, 1, 2].map((i) => <Skeleton key={i} className="h-56 rounded-[20px]" />)}
-              {products?.length === 0 && <li className="lg-surface col-span-full rounded-[20px] px-6 py-12 text-center text-sm text-[var(--muted-foreground)]">Hali mahsulot yo‘q</li>}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="min-w-0 flex-1 text-[13px] text-[var(--muted-foreground)]">Mahsulot qo‘shing, narx va sonini belgilang. Kartani bosib tahrirlaysiz.</p>
+              <Button size="sm" onClick={() => setEditing('new')}><Plus /> Mahsulot qo‘shish</Button>
+            </div>
+            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {products === null && [0, 1, 2].map((i) => <Skeleton key={i} className="aspect-[4/5] rounded-[20px]" />)}
+              {products?.length === 0 && (
+                <li className="lg-surface col-span-full grid place-items-center rounded-[20px] px-6 py-12 text-center">
+                  <Package className="size-8 text-[var(--faint)]" strokeWidth={1.5} />
+                  <p className="mt-3 font-semibold">Market boʻsh</p>
+                  <p className="mt-1 max-w-sm text-sm text-[var(--muted-foreground)]">Birinchi mahsulotni qoʻshing: masalan, daftar, futbolka yoki kitob.</p>
+                  <Button size="sm" className="mt-4" onClick={() => setEditing('new')}><Plus /> Mahsulot qo‘shish</Button>
+                </li>
+              )}
               {products?.map((p) => (
-                <li key={p.id} className={cn('lg-surface overflow-hidden rounded-[20px]', !p.active && 'opacity-60')}>
-                  <div className="grid aspect-[4/3] place-items-center bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]">
-                    {p.image ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={fileUrl(p.image) || ''} alt="" className="size-full object-contain p-3" />
-                    ) : (
-                      <Package className="size-10 text-[var(--faint)]" />
-                    )}
-                  </div>
-                  <div className="p-3.5">
-                    <p className="text-[12px] text-[var(--faint)]">{p.category || 'Boshqa'}</p>
-                    <p className="truncate font-semibold">{p.name}</p>
-                    <div className="mt-1.5 flex items-center justify-between text-[13px]">
-                      <span className="inline-flex items-center gap-1 font-semibold tabular-nums text-[color-mix(in_oklab,var(--warn)_85%,var(--foreground))]"><Coins className="size-4" /> {p.price.toLocaleString('ru-RU')}</span>
-                      <span className="tabular-nums text-[var(--muted-foreground)]">{p.stock == null ? 'cheksiz' : `${p.stock} dona`}</span>
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    onClick={() => setEditing(p)}
+                    className={cn('lg-surface group block w-full overflow-hidden rounded-[20px] text-left transition-[transform,box-shadow] duration-200 hover:-translate-y-px hover:shadow-[0_10px_24px_-14px_rgb(15_23_42/0.3)] active:scale-[0.99]', !p.active && 'opacity-60')}
+                  >
+                    <div className="relative grid aspect-[4/3] place-items-center bg-[color-mix(in_oklab,var(--foreground)_4%,transparent)]">
+                      {p.image ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={fileUrl(p.image) || ''} alt="" className="size-full object-contain p-3" />
+                      ) : (
+                        <Package className="size-10 text-[var(--faint)]" />
+                      )}
+                      {!p.active && <StatusPill tone="mute" className="absolute left-2 top-2">Yashirin</StatusPill>}
+                      {p.active && p.stock === 0 && <StatusPill tone="bad" className="absolute left-2 top-2">Tugagan</StatusPill>}
+                      <span className="lg-control absolute right-2 top-2 grid size-7 place-items-center rounded-full opacity-0 transition-opacity group-hover:opacity-100 max-md:opacity-100"><Pencil className="size-3.5" /></span>
                     </div>
-                  </div>
+                    <div className="p-3.5">
+                      <p className="truncate text-[12px] text-[var(--faint)]">{p.category || 'Boshqa'}</p>
+                      <p className="truncate font-semibold">{p.name}</p>
+                      <div className="mt-1.5 flex items-center justify-between gap-2 text-[13px]">
+                        <span className="inline-flex items-center gap-1 font-semibold tabular-nums text-[color-mix(in_oklab,var(--warn)_85%,var(--foreground))]"><Coins className="size-4" /> {p.price.toLocaleString('ru-RU')}</span>
+                        <span className="tabular-nums text-[var(--muted-foreground)]">{p.stock} dona</span>
+                      </div>
+                    </div>
+                  </button>
                 </li>
               ))}
             </ul>
@@ -165,6 +186,14 @@ export default function CoinOrdersPage() {
         )}
       </div>
       <CancelDialog order={cancel} onClose={() => setCancel(null)} onDone={put} />
+      <ProductDialog
+        ops={{ create: coinsApi.createProduct, update: coinsApi.updateProduct, remove: coinsApi.deleteProduct }}
+        product={editing}
+        categories={[...new Set([...((products || []).map((p) => p.category).filter(Boolean) as string[]), ...SUGGESTED_CATEGORIES])]}
+        onClose={() => setEditing(null)}
+        onSaved={(p) => setProducts((list) => [...(list || []).filter((x) => x.id !== p.id), p].sort((a, b) => a.sort - b.sort || a.id - b.id))}
+        onDeleted={(pid, hidden) => setProducts((list) => (hidden ? (list || []).map((x) => (x.id === pid ? { ...x, active: false } : x)) : (list || []).filter((x) => x.id !== pid)))}
+      />
     </Layout>
   );
 }

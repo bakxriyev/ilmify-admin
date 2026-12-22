@@ -22,6 +22,12 @@ export interface StudentSalaryInfo {
   last_name: string;
   phone_number: string;
   paid: boolean;
+  /** Money received for the month, lessons attended / held, and what reaches the salary. */
+  paid_amount?: number;
+  attended?: number;
+  lessons?: number;
+  counted?: number;
+  share?: number;
 }
 
 export interface GroupSalaryInfo {

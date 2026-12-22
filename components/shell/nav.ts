@@ -3,7 +3,7 @@ import {
   MapPin, CalendarCheck, DoorOpen, Wallet, CalendarDays, Building2, Receipt,
   Link2, Phone, Sparkles, BookOpen, Bell, BellRing, MessageSquare, Bot, Send,
   FileText, MessagesSquare, History, BarChart3, BadgeDollarSign, ShieldCheck,
-  Activity, AlertCircle, Newspaper, CircleDot, CreditCard, Smartphone, Layers3, CalendarRange, Table2,
+  Activity, Newspaper, CircleDot, CreditCard, Smartphone, Layers3, CalendarRange, Table2,
   BookOpenCheck, Coins, Library, Mic, Trophy, type LucideIcon, UserPlus } from 'lucide-react';
 
 /** Center switches the super admin controls (coins, homework mode, ...). */
@@ -15,6 +15,7 @@ export interface NavLeaf {
   icon: LucideIcon;
   permKey?: string;
   badge?: 'new';
+  roleRequired?: 'director';
   feature?: (f: NonNullable<NavFeatures>) => boolean;
 }
 
@@ -22,6 +23,8 @@ export interface NavItem {
   label: string;
   icon: LucideIcon;
   path?: string;
+  /** A live counter beside the entry (unread Telegram messages). */
+  count?: 'telegram';
   permKey?: string;
   roleRequired?: 'director';
   children?: NavLeaf[];
@@ -31,57 +34,37 @@ export interface NavItem {
 export interface NavSection {
   label: string;
   items: NavItem[];
+  /** The few pages used all day: shown first, larger, without a heading. */
+  primary?: boolean;
 }
 
 export const NAV_SECTIONS: NavSection[] = [
   {
+    label: 'Koʻp ishlatiladigan',
+    primary: true,
+    items: [
+      { label: 'Studentlar', path: '/students', icon: GraduationCap, permKey: 'students' },
+      { label: "To'lovlar", path: '/payments', icon: Wallet, permKey: 'payments' },
+      { label: 'Davomat', path: '/attendance', icon: ClipboardCheck, permKey: 'attendance' },
+      { label: "O'qituvchilar", path: '/teachers', icon: UserRound, permKey: 'teachers' },
+    ],
+  },
+  {
     label: 'Asosiy',
     items: [
       { label: 'Dashboard', path: '/dashboard', icon: LayoutGrid, permKey: 'dashboard' },
-      {
-        label: 'Studentlar', icon: GraduationCap, permKey: 'students',
-        children: [
-          { label: 'Barcha studentlar', path: '/students', icon: Users, permKey: 'students' },
-          { label: 'Yangi o‘quvchilar', path: '/students/intake', icon: UserPlus, permKey: 'students', badge: 'new' },
-          { label: 'Shubhali studentlar', path: '/students/suspicious', icon: AlertCircle, permKey: 'students', badge: 'new' },
-        ],
-      },
-      { label: "O'qituvchilar", path: '/teachers', icon: UserRound, permKey: 'teachers' },
-      { label: 'Ota-onalar', path: '/parents', icon: Heart, permKey: 'parents' },
       { label: 'Guruhlar', path: '/groups', icon: UsersRound, permKey: 'groups' },
-    ],
-  },
-  {
-    label: "O'quv jarayoni",
-    items: [
-      { label: 'Davomat', path: '/attendance', icon: ClipboardCheck, permKey: 'attendance' },
+      { label: 'Ota-onalar', path: '/parents', icon: Heart, permKey: 'parents' },
+      { label: 'Yangi o‘quvchilar', path: '/students/intake', icon: UserPlus, permKey: 'students' },
+      { label: 'Telegram chatlar', path: '/telegram-bot', icon: MessagesSquare, permKey: 'telegram', count: 'telegram' },
       {
-        label: "O'qituvchi davomati", icon: CalendarCheck, permKey: 'attendance',
+        label: 'Telegram bot', icon: Bot, permKey: 'telegram',
         children: [
-          { label: 'Markaz lokatsiyasi', path: '/teacher-attendance/locations', icon: MapPin, permKey: 'attendance' },
-          { label: 'Davomat yozuvlari', path: '/teacher-attendance/records', icon: ClipboardCheck, permKey: 'attendance' },
-        ],
-      },
-      { label: 'Xonalar', path: '/rooms', icon: DoorOpen, permKey: 'rooms' },
-      { label: 'Filiallar', path: '/branches', icon: Building2, permKey: 'rooms', roleRequired: 'director' },
-    ],
-  },
-  {
-    label: "Ta'lim",
-    items: [
-      { label: 'Uy vazifalari', path: '/homework', icon: BookOpenCheck, permKey: 'groups', feature: (f) => f.homework_mode === 'simple' },
-      { label: 'Unitlar', path: '/lms/units', icon: Layers3, permKey: 'groups', feature: (f) => f.homework_mode === 'units' },
-      { label: 'Dars jadvali', path: '/lms/schedule', icon: CalendarRange, permKey: 'groups' },
-      { label: 'Baholar', path: '/lms/marks', icon: Table2, permKey: 'groups', feature: (f) => f.homework_mode !== 'off' },
-      { label: 'Coin market', path: '/coins/orders', icon: Coins, permKey: 'groups', feature: (f) => !!f.coins },
-      {
-        label: 'IELTS mock', icon: Trophy, permKey: 'groups',
-        children: [
-          { label: 'Mock kunlari', path: '/mock', icon: CalendarDays, permKey: 'groups', badge: 'new' },
-          { label: 'Testlar bazasi', path: '/mock/tests', icon: Library, permKey: 'groups' },
-          { label: 'Speaking', path: '/mock/speaking', icon: Mic, permKey: 'groups' },
-          { label: 'Tekshirish', path: '/mock/review', icon: ClipboardCheck, permKey: 'groups' },
-          { label: 'Natijalar', path: '/mock/results', icon: Trophy, permKey: 'groups' },
+          { label: 'Xabar yuborish', path: '/telegram-bot/send', icon: Send, permKey: 'telegram' },
+          { label: 'Shablonlar', path: '/telegram-bot/templates', icon: FileText, permKey: 'telegram' },
+          { label: 'Bot va guruhlar', path: '/telegram-bot/settings', icon: Building2, permKey: 'telegram' },
+          { label: 'Oila guruhlari', path: '/telegram-bot/families', icon: UsersRound, permKey: 'telegram' },
+          { label: 'Tarix', path: '/telegram-bot/history', icon: History, permKey: 'telegram' },
         ],
       },
     ],
@@ -89,24 +72,37 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     label: 'Moliya',
     items: [
-      {
-        label: "To'lovlar", icon: Wallet, permKey: 'payments',
-        children: [
-          { label: "To'lovlar", path: '/payments', icon: Wallet, permKey: 'payments' },
-          { label: "Bugungi to'lovlar", path: '/payments/today', icon: CalendarDays, permKey: 'payments' },
-          { label: "Chek ma'lumotlari", path: '/payments/settings', icon: Building2, permKey: 'payments' },
-          { label: 'Cheklar tarixi', path: '/payments/receipts', icon: Receipt, permKey: 'payments' },
-          { label: 'Onlayn to‘lovlar', path: '/payments/online', icon: Smartphone, permKey: 'payments', badge: 'new' },
-          { label: 'To‘lov turlari', path: '/payments/methods', icon: CreditCard, permKey: 'payments', badge: 'new' },
-        ],
-      },
+      { label: "Bugungi to'lovlar", path: '/payments/today', icon: CalendarDays, permKey: 'payments' },
       { label: 'Hisobotlar', path: '/reports', icon: BarChart3, permKey: 'reports' },
       { label: 'Ustoz oyliklari', path: '/teacher-salaries', icon: BadgeDollarSign, permKey: 'reports', roleRequired: 'director' },
+      {
+        label: "To'lov sozlamalari", icon: Receipt, permKey: 'payments',
+        children: [
+          { label: 'Onlayn to‘lovlar', path: '/payments/online', icon: Smartphone, permKey: 'payments' },
+          { label: 'Cheklar tarixi', path: '/payments/receipts', icon: Receipt, permKey: 'payments' },
+          { label: "Chek ma'lumotlari", path: '/payments/settings', icon: Building2, permKey: 'payments' },
+          { label: 'To‘lov turlari', path: '/payments/methods', icon: CreditCard, permKey: 'payments' },
+        ],
+      },
     ],
   },
   {
-    label: 'Aloqa',
+    label: "O'quv jarayoni",
     items: [
+      { label: 'Dars jadvali', path: '/lms/schedule', icon: CalendarRange, permKey: 'groups' },
+      { label: 'Uy vazifalari', path: '/homework', icon: BookOpenCheck, permKey: 'groups', feature: (f) => f.homework_mode === 'simple' },
+      { label: 'Baholar', path: '/lms/marks', icon: Table2, permKey: 'groups', feature: (f) => f.homework_mode !== 'off' },
+      { label: 'Coin market', path: '/coins/orders', icon: Coins, permKey: 'groups', feature: (f) => !!f.coins },
+      {
+        label: 'IELTS mock', icon: Trophy, permKey: 'groups',
+        children: [
+          { label: 'Mock kunlari', path: '/mock', icon: CalendarDays, permKey: 'groups' },
+          { label: 'Testlar bazasi', path: '/mock/tests', icon: Library, permKey: 'groups' },
+          { label: 'Speaking', path: '/mock/speaking', icon: Mic, permKey: 'groups' },
+          { label: 'Tekshirish', path: '/mock/review', icon: ClipboardCheck, permKey: 'groups' },
+          { label: 'Natijalar', path: '/mock/results', icon: Trophy, permKey: 'groups' },
+        ],
+      },
       {
         label: 'CRM', icon: Link2, permKey: 'crm',
         children: [
@@ -117,35 +113,40 @@ export const NAV_SECTIONS: NavSection[] = [
           { label: 'Manbalar', path: '/leads/sources', icon: Link2, permKey: 'crm' },
         ],
       },
-      {
-        label: 'Bildirishnomalar', icon: Bell, permKey: 'notifications',
-        children: [
-          { label: 'Bildirishnomalar', path: '/notifications', icon: Bell, permKey: 'notifications' },
-          { label: 'Avto bildirishnoma', path: '/auto-notification', icon: BellRing, permKey: 'notifications', badge: 'new' },
-          { label: 'SMS xabarnoma', path: '/sms', icon: MessageSquare, permKey: 'notifications' },
-          { label: 'Yangiliklar', path: '/news', icon: Newspaper, permKey: 'notifications', badge: 'new' },
-          { label: 'Storylar', path: '/stories', icon: CircleDot, permKey: 'notifications', badge: 'new' },
-        ],
-      },
-      {
-        label: 'Telegram Bot', icon: Bot, permKey: 'telegram',
-        children: [
-          { label: 'Bot ulash', path: '/telegram-bot', icon: Bot, permKey: 'telegram' },
-          { label: 'Oila guruhlari', path: '/telegram-bot/families', icon: UsersRound, permKey: 'telegram' },
-          { label: 'Foydalanuvchilar', path: '/telegram-bot/users', icon: Users, permKey: 'telegram' },
-          { label: 'Xabar yuborish', path: '/telegram-bot/send', icon: Send, permKey: 'telegram' },
-          { label: 'Shablonlar', path: '/telegram-bot/templates', icon: FileText, permKey: 'telegram' },
-          { label: 'Xabarlar', path: '/telegram-bot/inbox', icon: MessagesSquare, permKey: 'telegram' },
-          { label: 'Tarix', path: '/telegram-bot/history', icon: History, permKey: 'telegram' },
-        ],
-      },
     ],
   },
   {
-    label: 'Tizim',
+    // Pages opened now and then: each behind one folded row.
+    label: 'Sozlamalar',
     items: [
-      { label: 'Adminlar', path: '/admins', icon: ShieldCheck, permKey: 'admins' },
-      { label: 'Monitoring', path: '/monitoring', icon: Activity, permKey: 'monitoring' },
+      {
+        label: "O'qituvchi davomati", icon: CalendarCheck, permKey: 'attendance',
+        children: [
+          { label: 'Davomat yozuvlari', path: '/teacher-attendance/records', icon: ClipboardCheck, permKey: 'attendance' },
+          { label: 'Markaz lokatsiyasi', path: '/teacher-attendance/locations', icon: MapPin, permKey: 'attendance' },
+        ],
+      },
+      {
+        label: 'Xabarlar', icon: Bell, permKey: 'notifications',
+        children: [
+          { label: 'Bildirishnomalar', path: '/notifications', icon: Bell, permKey: 'notifications' },
+          { label: 'Avto bildirishnoma', path: '/auto-notification', icon: BellRing, permKey: 'notifications' },
+          { label: 'SMS xabarnoma', path: '/sms', icon: MessageSquare, permKey: 'notifications' },
+          { label: 'Yangiliklar', path: '/news', icon: Newspaper, permKey: 'notifications' },
+          { label: 'Storylar', path: '/stories', icon: CircleDot, permKey: 'notifications' },
+        ],
+      },
+      {
+        // Mixed permissions inside: the row shows when any of its pages is allowed.
+        label: 'Markaz', icon: Building2,
+        children: [
+          { label: 'Xonalar', path: '/rooms', icon: DoorOpen, permKey: 'rooms' },
+          { label: 'Unitlar', path: '/lms/units', icon: Layers3, permKey: 'groups', feature: (f) => f.homework_mode === 'units' },
+          { label: 'Filiallar', path: '/branches', icon: Building2, permKey: 'rooms', roleRequired: 'director' },
+          { label: 'Adminlar', path: '/admins', icon: ShieldCheck, permKey: 'admins' },
+          { label: 'Monitoring', path: '/monitoring', icon: Activity, permKey: 'monitoring' },
+        ],
+      },
     ],
   },
 ];
@@ -153,15 +154,36 @@ export const NAV_SECTIONS: NavSection[] = [
 /** Bottom tab bar on phones: four destinations plus "Yana". */
 export const MOBILE_PRIMARY = ['Dashboard', 'Studentlar', 'Davomat', "To'lovlar"];
 
+/** Per-item permission key: every menu entry can be switched on or off for an admin. */
+export const navKey = (path: string) => `nav:${path}`;
+
 export function canSee(
-  item: { permKey?: string; roleRequired?: 'director' },
+  item: { permKey?: string; roleRequired?: 'director'; path?: string },
   role: string | undefined,
   perms: Record<string, boolean> | null,
 ): boolean {
   if (item.roleRequired === 'director' && role !== 'director') return false;
   if (role === 'director') return true;
+  // A switch set for this very entry wins; otherwise the module switch decides (older admins).
+  if (item.path && perms && navKey(item.path) in perms) return perms[navKey(item.path)] === true;
   if (!item.permKey || !perms) return true;
   return perms[item.permKey] === true;
+}
+
+/** Every switchable entry, section by section, for the admin permissions screen. */
+export function permissionTree() {
+  return NAV_SECTIONS.map((s) => ({
+    label: s.label,
+    items: s.items
+      .filter((i) => i.roleRequired !== 'director')
+      .flatMap((i) =>
+        i.children
+          ? i.children.filter((c) => c.roleRequired !== 'director').map((c) => ({ key: navKey(c.path), label: c.label, group: i.label, icon: c.icon, permKey: c.permKey ?? i.permKey }))
+          : i.path
+            ? [{ key: navKey(i.path), label: i.label, group: null as string | null, icon: i.icon, permKey: i.permKey }]
+            : [],
+      ),
+  })).filter((s) => s.items.length > 0);
 }
 
 /** Items behind a switch stay hidden until the switches are known. */

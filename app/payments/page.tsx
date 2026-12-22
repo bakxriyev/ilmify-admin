@@ -18,6 +18,10 @@ import {
 } from '@/components/ui/dialog';
 import { paymentsApi, type GroupPaymentSummary, type PaymentStats, type Payment } from '@/services/paymentsApi';
 import { receiptApi } from '@/services/receiptApi';
+import { PayDebtDialog } from '@/components/payments/PayDebtDialog';
+import { EditPaymentDialog, type EditablePayment } from '@/components/payments/EditPaymentDialog';
+import { CancelPaymentDialog, type CancellablePayment } from '@/components/payments/CancelPaymentDialog';
+import { openStudentFinance, useFinanceVersion } from '@/lib/studentFinance';
 import { academySettingsApi } from '@/services/academySettingsApi';
 import { printReceipt } from '@/lib/printReceipt';
 import type { ReceiptLineItem } from '@/lib/printReceipt';
@@ -45,7 +49,8 @@ export default function PaymentsPage() {
   const [showCancelled, setShowCancelled] = useState(false);
   const [cancelledLoading, setCancelledLoading] = useState(false);
   const [filterGroup, setFilterGroup] = useState('all');
-  const [filterStatus, setFilterStatus] = useState('paid');
+  // Opens on the students still to pay: that is the list the admin works through.
+  const [filterStatus, setFilterStatus] = useState('unpaid');
   const [filterPaymentType, setFilterPaymentType] = useState('all');
   const [filterDateFrom, setFilterDateFrom] = useState('');
   const [filterDateTo, setFilterDateTo] = useState('');
@@ -57,11 +62,14 @@ export default function PaymentsPage() {
   const [tempMonth, setTempMonth] = useState(String(new Date().getMonth() + 1));
   const [tempYear, setTempYear] = useState(String(new Date().getFullYear()));
   const [tempGroup, setTempGroup] = useState('all');
-  const [tempStatus, setTempStatus] = useState('paid');
+  const [tempStatus, setTempStatus] = useState('unpaid');
   const [tempPaymentType, setTempPaymentType] = useState('all');
   const [tempDateFrom, setTempDateFrom] = useState('');
   const [tempDateTo, setTempDateTo] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [editPay, setEditPay] = useState<EditablePayment | null>(null);
+  const [cancelPay, setCancelPay] = useState<CancellablePayment | null>(null);
+  const [payTarget, setPayTarget] = useState<{ id: number; name: string; groupId?: number } | null>(null);
   const [noteDialog, setNoteDialog] = useState<{ paymentId: number; note: string } | null>(null);
   const [paidAt, setPaidAt] = useState(() => new Date().toISOString().split('T')[0]);
   const [students, setStudents] = useState<Student[]>([]);
@@ -147,6 +155,14 @@ export default function PaymentsPage() {
 
   useEffect(() => { loadData(); }, [filterMonth, filterYear]);
   useEffect(() => { loadYearOverview(); }, [overviewYear]);
+  // Money changed from the student's finance card: refresh the table and the year strip.
+  const financeVersion = useFinanceVersion();
+  useEffect(() => {
+    if (!financeVersion) return;
+    loadData();
+    loadYearOverview();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [financeVersion]);
 
   const normalizeSearch = (text: string) => text?.toLowerCase().replace(/[''`´"]/g, '').trim() || '';
 
@@ -265,9 +281,6 @@ export default function PaymentsPage() {
   const paidCount = items.filter(i => i.status === 'paid').length;
   const unpaidCount = items.filter(i => i.status === 'unpaid').length;
   const partialCount = items.filter(i => i.status === 'partial').length;
-  const totalExpectedAmount = items.reduce((sum, i) => sum + i.monthly_price, 0);
-  const totalPaidAmount = items.reduce((sum, i) => sum + i.paid_amount, 0);
-  const totalDebt = items.reduce((sum, i) => sum + i.debt, 0);
 
   const loadStudents = useCallback(async (search?: string) => {
     try {
@@ -323,28 +336,9 @@ export default function PaymentsPage() {
     }
   }, [selectedDebtIds, selectedStudentDebts]);
 
-  const openCreateModal = async () => {
-    try {
-      setStudentSearch('');
-      setSelectedStudentDebts(null);
-      setSelectedPaymentId(null);
-      setSelectedDebtIds(new Set());
-      setPaymentAmount('');
-      setPaymentNote('');
-      setPaymentType('naqt');
-      setCashAmount('');
-      setCardAmount('');
-      setNewCashAmount('');
-      setNewCardAmount('');
-      setShowNewPayment(false);
-      setNewPaymentGroupId(0);
-      setNewPaymentAmount('');
-      setNewPaymentNote('');
-      setNewPaymentType('naqt');
-      setPaidAt(new Date().toISOString().split('T')[0]);
-      setShowCreateModal(true);
-      await loadStudents();
-    } catch { toast.error("Studentlarni yuklashda xatolik"); }
+  const openCreateModal = () => {
+    setPayTarget(null);
+    setShowCreateModal(true);
   };
 
   const handleSelectStudent = async (studentId: string) => {
@@ -784,40 +778,34 @@ export default function PaymentsPage() {
     finally { setSubmittingNewPayment(false); }
   };
 
-  const handleMarkPaid = async (item: any) => {
-    try {
-      const subItems = item._items || [item];
-      for (const sub of subItems) {
-        if (sub.payment) {
-          await paymentsApi.update(sub.payment.id, { status: 'paid' });
-        } else {
-          await paymentsApi.create({
-            student_id: sub.student.id,
-            group_id: sub.group?.id || 0,
-            amount: sub.monthly_price,
-            month: Number(sub.month || filterMonth),
-            year: Number(sub.year || filterYear),
-            status: 'paid',
-            payment_type: 'naqt',
-          });
-        }
-      }
-      toast.success("To'lov qo'shildi");
-      handlePrintReceipt(subItems[0]);
-      loadData();
-      loadYearOverview();
-    } catch { toast.error('Xatolik'); }
+  const handleMarkPaid = (item: any) => {
+    setShowCreateModal(false);
+    setPayTarget({ id: item.student.id, name: `${item.student.first_name} ${item.student.last_name || ''}`.trim(), groupId: Number(item.group?.id) || undefined } as any);
   };
 
-  const handleDelete = async (id: number) => {
-    if (!confirm("To'lovni bekor qilasizmi?")) return;
-    try {
-      await paymentsApi.remove(id);
-      toast.success("To'lov bekor qilindi");
-      loadData();
-      loadYearOverview();
-      loadCancelledPayments();
-    } catch { toast.error('Xatolik'); }
+  const refreshAll = () => {
+    loadData();
+    loadYearOverview();
+    loadCancelledPayments();
+  };
+
+  /** The payment row an item stands for, shaped for the edit / cancel dialogs. */
+  const paymentOf = (item: any) => {
+    const p = item.payment;
+    return {
+      id: p.id,
+      amount: Number(p.amount),
+      payment_type: p.payment_type,
+      cash_amount: p.cash_amount,
+      card_amount: p.card_amount,
+      note: p.note,
+      paid_at: p.paid_at,
+      status: p.status,
+      month: Number(item.month || p.month),
+      year: Number(item.year || p.year),
+      studentName: `${item.student.first_name} ${item.student.last_name || ''}`.trim(),
+      groupName: item.group?.name,
+    };
   };
 
   const handlePrintReceipt = async (item: any) => {
@@ -948,7 +936,6 @@ export default function PaymentsPage() {
     const now = new Date();
     return new Date(item.year, item.month - 1) > new Date(now.getFullYear(), now.getMonth());
   };
-  const collectedPct = totalExpectedAmount > 0 ? Math.round((totalPaidAmount / totalExpectedAmount) * 100) : 0;
   const setStatus = (v: string) => {
     setFilterStatus(v);
     setTempStatus(v);
@@ -958,9 +945,9 @@ export default function PaymentsPage() {
     const now = new Date();
     const m = String(now.getMonth() + 1);
     const y = String(now.getFullYear());
-    setTempMonth(m); setTempYear(y); setTempGroup('all'); setTempStatus('all');
+    setTempMonth(m); setTempYear(y); setTempGroup('all'); setTempStatus('unpaid');
     setTempPaymentType('all'); setTempDateFrom(''); setTempDateTo(''); setTempSearch('');
-    setFilterMonth(m); setFilterYear(y); setFilterGroup('all'); setFilterStatus('all');
+    setFilterMonth(m); setFilterYear(y); setFilterGroup('all'); setFilterStatus('unpaid');
     setFilterPaymentType('all'); setFilterDateFrom(''); setFilterDateTo(''); setFilterSearch('');
     setSearchQuery('');
     setPage(1);
@@ -979,6 +966,17 @@ export default function PaymentsPage() {
           <CheckCircle className="text-[var(--ok)]" /> Toʻlov
         </Button>
       )}
+      <IconButton label="Moliya: qarz, tarix, individual narx" onClick={() => openStudentFinance(item.student.id, `${item.student.first_name} ${item.student.last_name || ''}`.trim(), Number(item.group?.id) || undefined)}>
+        <Wallet />
+      </IconButton>
+      {item.payment && Number(item.payment.amount) > 0 && item.payment.status !== 'unpaid' && (
+        <IconButton
+          label="Toʻlovni tuzatish: summa, tur, izoh"
+          onClick={() => setEditPay({ ...paymentOf(item), due: Number(item.effective_price) || undefined, othersPaid: Math.max(0, Number(item.paid_amount || 0) - Number(item.payment.amount)) })}
+        >
+          <Pencil />
+        </IconButton>
+      )}
       <IconButton label="Chek chop etish" tone="accent" onClick={() => handlePrintReceipt(item)}>
         <PrinterIcon />
       </IconButton>
@@ -987,8 +985,8 @@ export default function PaymentsPage() {
           <ChevronRight />
         </IconButton>
       )}
-      {item.payment && (
-        <IconButton label="Toʻlovni bekor qilish" tone="bad" onClick={() => handleDelete(item.payment.id)}>
+      {item.payment && Number(item.payment.amount) > 0 && item.payment.status !== 'unpaid' && (
+        <IconButton label="Toʻlovni bekor qilish (sabab va tasdiq kerak)" tone="bad" onClick={() => setCancelPay(paymentOf(item))}>
           <XCircle />
         </IconButton>
       )}
@@ -1089,10 +1087,10 @@ export default function PaymentsPage() {
 
           <Stats
             items={[
-              { label: 'Kutilgan tushum', value: formatSum(totalExpectedAmount), icon: Wallet, tone: 'accent', hint: "so'm" },
-              { label: 'Yigʻildi', value: formatSum(totalPaidAmount), icon: CheckCircle, tone: 'ok', hint: `${collectedPct}%` },
-              { label: 'Qarzdorlik', value: formatSum(totalDebt), icon: AlertCircle, tone: totalDebt > 0 ? 'bad' : 'neutral', hint: "so'm" },
-              { label: 'Studentlar', value: items.length, icon: Users, tone: 'violet', hint: `${unpaidCount + partialCount} ta qarzdor` },
+              // Counts only: how many paid and how many are still to pay; no money totals here.
+              { label: 'Toʻlov qilgan', value: paidCount, icon: CheckCircle, tone: 'ok', hint: 'ta oʻquvchi' },
+              { label: 'Kutilmoqda', value: unpaidCount + partialCount, icon: AlertCircle, tone: unpaidCount + partialCount > 0 ? 'bad' : 'neutral', hint: partialCount ? `shundan ${partialCount} ta qisman` : 'ta oʻquvchi' },
+              { label: 'Jami oʻquvchi', value: items.length, icon: Users, tone: 'violet', hint: 'shu oyda' },
             ]}
           />
 
@@ -1103,10 +1101,10 @@ export default function PaymentsPage() {
                 value={filterStatus as 'all' | 'paid' | 'partial' | 'unpaid'}
                 onChange={setStatus}
                 options={[
-                  { value: 'all', label: 'Hammasi', count: items.length },
-                  { value: 'paid', label: 'Toʻlagan', count: paidCount, tone: 'ok' },
-                  { value: 'partial', label: 'Qisman', count: partialCount, tone: 'warn' },
                   { value: 'unpaid', label: 'Toʻlamagan', count: unpaidCount, tone: 'bad' },
+                  { value: 'partial', label: 'Qisman', count: partialCount, tone: 'warn' },
+                  { value: 'paid', label: 'Toʻlagan', count: paidCount, tone: 'ok' },
+                  { value: 'all', label: 'Hammasi', count: items.length },
                 ]}
               />
               <SearchField
@@ -1429,7 +1427,7 @@ export default function PaymentsPage() {
                           <th className="kit-num">Summa</th>
                           <th>Turi</th>
                           <th>Bekor qilingan</th>
-                          <th>Izoh</th>
+                          <th>Sabab / izoh</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1447,9 +1445,12 @@ export default function PaymentsPage() {
                               {som(Number(p.amount))}
                             </td>
                             <td>{typeChip(p.payment_type)}</td>
-                            <td className="tabular whitespace-nowrap text-[12.5px] text-[var(--muted-foreground)]">{formatDateTime(p.cancelled_at)}</td>
-                            <td className="max-w-[160px] truncate text-[12.5px] text-[var(--muted-foreground)]" title={p.note || ''}>
-                              {p.note || '—'}
+                            <td className="tabular whitespace-nowrap text-[12.5px] text-[var(--muted-foreground)]">
+                              {formatDateTime(p.cancelled_at)}
+                              {p.cancelled_by && <span className="block text-[11.5px] text-[var(--faint)]">{p.cancelled_by}</span>}
+                            </td>
+                            <td className="max-w-[220px] text-[12.5px] text-[var(--muted-foreground)]" title={p.cancel_reason || p.note || ''}>
+                              {p.cancel_reason ? <span className="line-clamp-2 text-[var(--bad)]">Sabab: {p.cancel_reason}</span> : p.note || '—'}
                             </td>
                           </tr>
                         ))}
@@ -1462,584 +1463,23 @@ export default function PaymentsPage() {
           </Panel>
         </PageShell>
 
-          {/* Create Payment Dialog - YANGI SISTEMA */}
-          <Dialog open={showCreateModal} onOpenChange={setShowCreateModal}>
-            <DialogContent className="bg-white w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle className="text-sm md:text-base">
-                  {selectedStudentDebts ? `${selectedStudentDebts.student.first_name} ${selectedStudentDebts.student.last_name} - Qarzdorliklarni to'lash` : "Studentni tanlang"}
-                </DialogTitle>
-              </DialogHeader>
+        <EditPaymentDialog payment={editPay} onClose={() => setEditPay(null)} onSaved={refreshAll} />
+        <CancelPaymentDialog payment={cancelPay} onClose={() => setCancelPay(null)} onDone={refreshAll} />
 
-              {!selectedStudentDebts ? (
-                <div className="space-y-3">
-                  <div className="space-y-1.5">
-                    <Label className="text-xs md:text-sm">Student ism/familiyasini qidiring</Label>
-                    <div className="relative">
-                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 md:h-4 md:w-4 text-gray-400" />
-                      <Input
-                        placeholder="Ism yoki familiya bilan qidirish..."
-                        value={studentSearch}
-                        onChange={e => setStudentSearch(e.target.value)}
-                        className="pl-9 h-9 text-sm"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="max-h-72 overflow-y-auto border rounded-lg divide-y">
-                    {students.length === 0 && studentSearch ? (
-                      <div className="p-4 md:p-6 text-center text-gray-400 text-sm">Student topilmadi</div>
-                    ) : students.length === 0 ? (
-                      <div className="p-4 md:p-6 text-center text-gray-400 text-sm">Yuklanmoqda...</div>
-                    ) : students.map(s => (
-                      <div
-                        key={s.id}
-                        onClick={() => handleSelectStudent(String(s.id))}
-                        className="p-2.5 md:p-3 hover:bg-blue-50 cursor-pointer flex justify-between items-center"
-                      >
-                        <div>
-                          <p className="font-medium text-gray-900 text-sm">{s.first_name} {s.last_name}</p>
-                          <p className="text-[10px] md:text-xs text-gray-500">{s.phone_number || '-'}</p>
-                        </div>
-                        <ChevronRight className="h-3.5 w-3.5 md:h-4 md:w-4 text-gray-400" />
-                      </div>
-                    ))}
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-3 md:space-y-4">
-                <div className="grid grid-cols-2 gap-2 md:gap-4">
-                  <div className="bg-red-50 p-2 md:p-3 rounded-lg border border-red-200">
-                    <p className="text-[10px] md:text-xs text-red-600">Jami qarzdorlik</p>
-                    <p className="text-lg md:text-2xl font-bold text-red-700">{formatSum(selectedStudentDebts.total_debt)} so'm</p>
-                  </div>
-                  <div className="bg-green-50 p-2 md:p-3 rounded-lg border border-green-200">
-                    <p className="text-[10px] md:text-xs text-green-600">To'lagan summa</p>
-                    <p className="text-lg md:text-2xl font-bold text-green-700">{formatSum(selectedStudentDebts.paid_total)} so'm</p>
-                  </div>
-                </div>
-
-                {selectedStudentDebts.debts && selectedStudentDebts.debts.length > 0 && (
-                    <div className="space-y-1.5 md:space-y-2">
-                    <div className="flex items-center justify-between">
-                      <h3 className="font-medium text-gray-900 text-xs md:text-sm">Qarzdorliklar</h3>
-                      {selectedDebtIds.size > 0 && (
-                        <Button size="sm" onClick={() => {
-                          const sum = selectedStudentDebts.debts
-                            .filter((d: any) => selectedDebtIds.has(`${d.month}-${d.year}-${d.group_id}`))
-                            .reduce((acc: number, d: any) => acc + Number(d.amount), 0);
-                          setMultiPayAmount(String(sum));
-                          setShowMultiPayModal(true);
-                        }} className="h-7 text-[10px]">
-                          {selectedDebtIds.size} ta to'lash
-                        </Button>
-                      )}
-                    </div>
-                    <div className="space-y-1 md:space-y-2 max-h-36 md:max-h-48 overflow-y-auto border rounded-lg p-1.5 md:p-2">
-                      {selectedStudentDebts.debts.map((debt: any) => {
-                        const debtKey = `${debt.month}-${debt.year}-${debt.group_id}`;
-                        const isSelected = selectedDebtIds.has(debtKey);
-                        return (
-                        <div
-                          key={debtKey}
-                          onClick={() => toggleDebtSelection(debtKey)}
-                          className={`p-2 md:p-3 rounded-lg border-2 cursor-pointer transition ${
-                            isSelected
-                              ? 'border-blue-500 bg-blue-50'
-                              : 'border-gray-200 hover:border-gray-300'
-                          }`}
-                        >
-                          <div className="flex items-start gap-2 pointer-events-none">
-                            <input type="checkbox" checked={isSelected}
-                              readOnly
-                              className="mt-1 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 pointer-events-none"
-                            />
-                            <div className="flex-1 min-w-0">
-                              <div className="flex justify-between items-start gap-2">
-                                <div className="min-w-0">
-                                  <p className="font-medium text-gray-900 text-xs md:text-sm">
-                                    {debt.month_name} {debt.year} - {debt.group_name}
-                                  </p>
-                                  <p className="text-[10px] md:text-xs text-gray-500">
-                                    {debt.is_auto_generated ? 'Avtomatik' : 'To\'lov qo\'shilgan'}
-                                  </p>
-                                </div>
-                                <p className="font-bold text-red-600 text-xs md:text-sm shrink-0">{formatSum(debt.amount)} so'm</p>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      )})}
-                    </div>
-                  </div>
-                )}
-
-                {selectedStudentDebts.paid_payments && selectedStudentDebts.paid_payments.length > 0 && (
-                  <div className="space-y-1.5 md:space-y-2">
-                    <h3 className="font-medium text-gray-900 text-xs md:text-sm">To'langan oylar</h3>
-                    <div className="space-y-1 md:space-y-1.5 max-h-32 md:max-h-40 overflow-y-auto border rounded-lg p-1.5 md:p-2 bg-green-50">
-                      {selectedStudentDebts.paid_payments.map((payment: any) => (
-                        <div key={payment.id} className="p-1.5 md:p-2 rounded bg-white border border-green-200">
-                          <div className="flex justify-between items-start gap-2">
-                            <div className="min-w-0">
-                              <p className="font-medium text-gray-900 text-xs md:text-sm">{payment.month_name} {payment.year}</p>
-                              <p className="text-[10px] md:text-xs text-gray-500">{payment.group_name}</p>
-                            </div>
-                            <p className="font-bold text-green-600 text-xs md:text-sm shrink-0">{formatSum(payment.amount)} so'm</p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {selectedStudentDebts.orphaned_payments && selectedStudentDebts.orphaned_payments.length > 0 && (
-                  <div className="space-y-1 md:space-y-2 mt-2 md:mt-3 pt-2 md:pt-3 border-t border-gray-200">
-                    <h3 className="font-medium text-gray-400 text-[10px] md:text-sm">Guruhi o'chirilgan to'lovlar</h3>
-                    <div className="max-h-24 md:max-h-32 overflow-y-auto space-y-0.5 md:space-y-1">
-                      {selectedStudentDebts.orphaned_payments.map((p: any) => (
-                        <div key={p.id} className="p-1.5 md:p-2 rounded bg-gray-50 border border-gray-200">
-                          <div className="flex justify-between gap-2">
-                            <span className="text-gray-600 text-xs">{p.month_name} {p.year}</span>
-                            <span className={`text-xs font-medium ${p.status === 'paid' ? 'text-green-600' : 'text-red-600'}`}>
-                              {formatSum(p.amount)} so'm
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="pt-2 md:pt-3 border-t border-gray-200">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setShowNewPayment(!showNewPayment)}
-                    className="w-full text-blue-600 border-blue-300 hover:bg-blue-50 h-8 text-xs"
-                  >
-                    <Plus className="h-3 w-3 mr-1.5" />
-                    {showNewPayment ? 'Yopish' : 'Yangi to\'lov qo\'shish (avans)'}
-                  </Button>
-
-                  {showNewPayment && (
-                    <div className="mt-2 md:mt-3 p-3 md:p-4 bg-purple-50 rounded-lg border border-purple-200 space-y-2 md:space-y-3">
-                      <div className="grid grid-cols-2 gap-2 md:gap-3">
-                        <div className="space-y-1">
-                          <Label className="text-[10px] md:text-xs">Oy</Label>
-                          <Select value={newPaymentMonth} onValueChange={setNewPaymentMonth}>
-                            <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                              {monthNames.map((name, i) => (
-                                <SelectItem key={i + 1} value={String(i + 1)} className="text-xs">{name}</SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                        <div className="space-y-1">
-                          <Label className="text-[10px] md:text-xs">Yil</Label>
-                          <Select value={newPaymentYear} onValueChange={setNewPaymentYear}>
-                            <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                              {[2024, 2025, 2026, 2027].map(y => (
-                                <SelectItem key={y} value={String(y)} className="text-xs">{y}</SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                        </div>
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-[10px] md:text-xs">Guruh</Label>
-                        <Select value={String(newPaymentGroupId)} onValueChange={v => setNewPaymentGroupId(Number(v))}>
-                          <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Guruhni tanlang" /></SelectTrigger>
-                          <SelectContent>
-                            {(selectedStudentDebts?.student_groups || []).map((g: any) => (
-                              <SelectItem key={g.id} value={String(g.id)} className="text-xs">{g.name}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-[10px] md:text-xs">Summa (so'm)</Label>
-                        <Input
-                          type="number"
-                          value={newPaymentAmount}
-                          onChange={e => setNewPaymentAmount(e.target.value)}
-                          placeholder="To'lov summasini kiriting"
-                          className="h-8 text-sm"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-[10px] md:text-xs">To'lov turi</Label>
-                        <Select value={newPaymentType} onValueChange={v => setNewPaymentType(v)}>
-                          <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="naqt" className="text-xs">Naqd</SelectItem>
-                            <SelectItem value="karta" className="text-xs">Karta</SelectItem>
-                            <SelectItem value="click" className="text-xs">Click</SelectItem>
-                            <SelectItem value="yarim_naqt_yarim_karta" className="text-xs">Yarim naqd/karta</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        {newPaymentType === 'yarim_naqt_yarim_karta' && (
-                          <div className="grid grid-cols-2 gap-2 mt-1">
-                            <div>
-                              <Label className="text-[10px] text-gray-500">Naqd qismi (so'm)</Label>
-                              <Input
-                                type="number"
-                                value={newCashAmount}
-                                onChange={e => setNewCashAmount(e.target.value)}
-                                placeholder="Naqd summa"
-                                className="h-8 text-sm"
-                              />
-                            </div>
-                            <div>
-                              <Label className="text-[10px] text-gray-500">Karta qismi (so'm)</Label>
-                              <Input
-                                type="number"
-                                value={newCardAmount}
-                                onChange={e => setNewCardAmount(e.target.value)}
-                                placeholder="Karta summa"
-                                className="h-8 text-sm"
-                              />
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-[10px] md:text-xs">To'lov sanasi</Label>
-                        <Input
-                          type="date"
-                          value={paidAt}
-                          onChange={e => setPaidAt(e.target.value)}
-                          className="h-8 text-sm"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-[10px] md:text-xs">Izoh (ixtiyoriy)</Label>
-                        <Input
-                          placeholder="To'lov haqida izoh..."
-                          value={newPaymentNote}
-                          onChange={e => setNewPaymentNote(e.target.value)}
-                          className="h-8 text-sm"
-                        />
-                      </div>
-                      <Button
-                        onClick={handleSubmitNewPayment}
-                        disabled={submittingNewPayment}
-                        className="w-full bg-purple-600 hover:bg-purple-700 text-white h-8 text-xs"
-                      >
-                        {submittingNewPayment ? (
-                          <><Loader2 className="h-3 w-3 mr-1.5 animate-spin" /> Yaratilmoqda...</>
-                        ) : (
-                          <><Plus className="h-3 w-3 mr-1.5" /> Yangi to'lov yaratish</>
-                        )}
-                      </Button>
-                    </div>
-                  )}
-                </div>
-
-                {selectedDebtIds.size > 0 && (() => {
-                  const selDebts = selectedStudentDebts?.debts.filter((d: any) =>
-                    selectedDebtIds.has(`${d.month}-${d.year}-${d.group_id}`)
-                  ) || [];
-                  return (
-                  <div className="bg-blue-50 p-3 md:p-4 rounded-lg border border-blue-200 space-y-2 md:space-y-3">
-                    <p className="text-xs md:text-sm font-medium text-blue-800">
-                      Tanlangan: {selDebts.length} ta | Jami: {formatSum(selDebts.reduce((s: number, d: any) => s + Number(d.amount), 0))} so'm
-                    </p>
-                    <div className="space-y-1">
-                      <Label className="text-xs">To'lov summas (so'm)</Label>
-                      <Input
-                        type="number"
-                        value={paymentAmount}
-                        onChange={e => setPaymentAmount(e.target.value)}
-                        className="text-base md:text-lg font-bold h-9"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs">To'lov turi</Label>
-                      <Select value={paymentType} onValueChange={v => setPaymentType(v)}>
-                        <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="naqt" className="text-xs">Naqd</SelectItem>
-                          <SelectItem value="karta" className="text-xs">Karta</SelectItem>
-                          <SelectItem value="click" className="text-xs">Click</SelectItem>
-                          <SelectItem value="yarim_naqt_yarim_karta" className="text-xs">Yarim naqd/karta</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      {paymentType === 'yarim_naqt_yarim_karta' && (
-                        <div className="grid grid-cols-2 gap-2 mt-1">
-                          <div>
-                            <Label className="text-[10px] text-gray-500">Naqd qismi (so'm)</Label>
-                            <Input
-                              type="number"
-                              value={cashAmount}
-                              onChange={e => setCashAmount(e.target.value)}
-                              placeholder="Naqd summa"
-                              className="h-8 text-sm"
-                            />
-                          </div>
-                          <div>
-                            <Label className="text-[10px] text-gray-500">Karta qismi (so'm)</Label>
-                            <Input
-                              type="number"
-                              value={cardAmount}
-                              onChange={e => setCardAmount(e.target.value)}
-                              placeholder="Karta summa"
-                              className="h-8 text-sm"
-                            />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs">To'lov sanasi</Label>
-                      <Input
-                        type="date"
-                        value={paidAt}
-                        onChange={e => setPaidAt(e.target.value)}
-                        className="h-9 text-sm"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs">Izoh (ixtiyoriy)</Label>
-                      <Input
-                        placeholder="To'lov haqida izoh..."
-                        value={paymentNote}
-                        onChange={e => setPaymentNote(e.target.value)}
-                        className="h-9 text-sm"
-                      />
-                    </div>
-                  </div>
-                )})()}
-
-                <div className="flex gap-1.5 md:gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setSelectedStudentDebts(null);
-                      setSelectedPaymentId(null);
-                      setSelectedDebtIds(new Set());
-                    }}
-                    className="flex-1 text-xs h-8"
-                  >
-                    Boshqa student
-                  </Button>
-                  <Button
-                    onClick={() => setShowCreateModal(false)}
-                    variant="outline"
-                    size="sm"
-                    className="flex-1 text-xs h-8"
-                  >
-                    Bekor qilish
-                  </Button>
-                  {selectedDebtIds.size > 0 && (
-                    <Button
-                      onClick={handlePaySelectedDebts}
-                      size="sm"
-                      className="flex-1  text-xs h-8"
-                    >
-                      <CheckCircle className="h-3 w-3 mr-1" />
-                      To'lovni qabul qilish
-                    </Button>
-                  )}
-                </div>
-              </div>
-            )}
-          </DialogContent>
-        </Dialog>
-
-        {/* Multi-debt Payment Modal */}
-        <Dialog open={showMultiPayModal} onOpenChange={setShowMultiPayModal}>
-          <DialogContent className="bg-white max-w-md">
-            <DialogHeader>
-              <DialogTitle className="text-sm flex items-center gap-2">
-                <Wallet className="h-4 w-4 text-blue-600" /> Bir nechta qarzdorlikni to'lash
-              </DialogTitle>
-              <DialogDescription className="text-xs">
-                {selectedStudentDebts?.student?.first_name} {selectedStudentDebts?.student?.last_name} - {selectedDebtIds.size} ta qarzdorlik
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-3 py-2">
-              <div className="bg-blue-50 p-3 rounded-lg border border-blue-200">
-                <p className="text-xs font-medium text-blue-700 mb-1.5">Tanlangan qarzdorliklar:</p>
-                <div className="space-y-1">
-                  {selectedStudentDebts?.debts.filter((d: any) =>
-                    selectedDebtIds.has(`${d.month}-${d.year}-${d.group_id}`)
-                  ).map((d: any) => (
-                    <div key={`${d.month}-${d.year}-${d.group_id}`} className="flex justify-between items-center text-[11px]">
-                      <span className="text-blue-600">• {d.month_name} {d.year} - {d.group_name}</span>
-                      <span className="font-medium text-blue-700">{formatSum(d.amount)} so'm</span>
-                    </div>
-                  ))}
-                </div>
-                <div className="mt-2 pt-2 border-t border-blue-200 flex justify-between items-center">
-                  <span className="text-xs font-bold text-blue-800">Jami:</span>
-                  <span className="text-sm font-bold text-blue-800">
-                    {formatSum(
-                      (selectedStudentDebts?.debts.filter((d: any) =>
-                        selectedDebtIds.has(`${d.month}-${d.year}-${d.group_id}`)
-                      ) || []).reduce((s: number, d: any) => s + Number(d.amount), 0)
-                    )} so'm
-                  </span>
-                </div>
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">To'lov summasi (so'm)</Label>
-                <Input
-                  type="number"
-                  value={multiPayAmount}
-                  onChange={e => setMultiPayAmount(e.target.value)}
-                  placeholder="Umumiy to'lov summasini kiriting"
-                  className="h-9 text-sm font-bold"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">To'lov turi</Label>
-                <Select value={multiPayType} onValueChange={v => { setMultiPayType(v); if (v !== 'boshqa') setMultiPayCustomType(''); }}>
-                  <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="naqt" className="text-xs">Naqd</SelectItem>
-                    <SelectItem value="karta" className="text-xs">Karta</SelectItem>
-                    <SelectItem value="click" className="text-xs">Click</SelectItem>
-                    <SelectItem value="boshqa" className="text-xs">Boshqa</SelectItem>
-                  </SelectContent>
-                </Select>
-                {multiPayType === 'boshqa' && (
-                  <Input
-                    value={multiPayCustomType}
-                    onChange={e => setMultiPayCustomType(e.target.value)}
-                    placeholder="To'lov turini yozing..."
-                    className="h-8 text-sm mt-1"
-                  />
-                )}
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">To'lov sanasi</Label>
-                <Input
-                  type="date"
-                  value={paidAt}
-                  onChange={e => setPaidAt(e.target.value)}
-                  className="h-8 text-sm"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Izoh (ixtiyoriy)</Label>
-                <Input
-                  placeholder="To'lov haqida izoh..."
-                  value={multiPayNote}
-                  onChange={e => setMultiPayNote(e.target.value)}
-                  className="h-8 text-sm"
-                />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button variant="outline" size="sm" onClick={() => setShowMultiPayModal(false)} className="h-8 text-xs">
-                Bekor qilish
-              </Button>
-              <Button size="sm" onClick={handleMultiPay} className="h-8 text-xs ">
-                <CheckCircle className="h-3 w-3 mr-1" /> To'lovni qabul qilish
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-
-        {/* Multi-debt Confirmation Dialog */}
-        <Dialog open={showMultiPayConfirm} onOpenChange={setShowMultiPayConfirm}>
-          <DialogContent className="bg-white max-w-md">
-            <DialogHeader>
-              <DialogTitle className="text-sm flex items-center gap-2">
-                <CheckCircle className="h-4 w-4 text-green-600" /> To'lovni tasdiqlash
-              </DialogTitle>
-              <DialogDescription className="text-xs">
-                Quyidagi ma'lumotlarni tekshiring va tasdiqlang
-              </DialogDescription>
-            </DialogHeader>
-            {(() => {
-              const isMultiPay = !!multiPayAmount;
-              const confirmAmount = isMultiPay ? multiPayAmount : paymentAmount;
-              const confirmType = isMultiPay ? (multiPayType === 'boshqa' ? multiPayCustomType : multiPayType) : paymentType;
-              const confirmNote = isMultiPay ? multiPayNote : paymentNote;
-              const confirmHandler = isMultiPay ? handleMultiPayConfirm : handlePaySelectedDebtsConfirm;
-              return (<>
-              <div className="space-y-3 py-2">
-              <div className="bg-gray-50 rounded-lg p-3 space-y-2 border">
-                <div className="grid grid-cols-2 gap-2 text-sm">
-                  <div>
-                    <p className="text-[10px] text-gray-500">Student</p>
-                    <p className="font-medium text-gray-900">
-                      {selectedStudentDebts?.student?.first_name} {selectedStudentDebts?.student?.last_name}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] text-gray-500">Telefon</p>
-                    <p className="font-medium text-gray-900">{selectedStudentDebts?.student?.phone_number || '-'}</p>
-                  </div>
-                </div>
-                <div className="border-t pt-2">
-                  <p className="text-[10px] text-gray-500 mb-1">To'lanadigan qarzdorliklar</p>
-                  <div className="space-y-0.5">
-                    {selectedStudentDebts?.debts.filter((d: any) =>
-                      selectedDebtIds.has(`${d.month}-${d.year}-${d.group_id}`)
-                    ).map((d: any) => (
-                      <div key={`${d.month}-${d.year}-${d.group_id}`} className="flex justify-between text-xs">
-                        <span className="text-gray-700">{d.month_name} {d.year} - {d.group_name}</span>
-                        <span className="font-medium text-red-600">{formatSum(d.amount)} so'm</span>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="flex justify-between text-sm font-bold mt-2 pt-2 border-t border-gray-200">
-                    <span>Jami summa:</span>
-                    <span className="text-green-600">{formatSum(Number(confirmAmount))} so'm</span>
-                  </div>
-                </div>
-                <div className="border-t pt-2 grid grid-cols-2 gap-2 text-sm">
-                  <div>
-                    <p className="text-[10px] text-gray-500">To'lov turi</p>
-                    <p className="font-medium text-gray-900">
-                      {confirmType === 'naqt' ? 'Naqd' : confirmType === 'karta' ? 'Karta' : confirmType === 'click' ? 'Click' : confirmType === 'yarim_naqt_yarim_karta' ? 'Yarim naqd/karta' : confirmType || 'Naqd'}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] text-gray-500">Har biriga</p>
-                    <p className="font-medium text-gray-900">
-                      {formatSum(Math.round(Number(confirmAmount) / Math.max(1, selectedDebtIds.size)))} so'm
-                    </p>
-                  </div>
-                </div>
-                {isMultiPay && multiPayType === 'boshqa' && multiPayCustomType && (
-                  <div className="border-t pt-2">
-                    <p className="text-[10px] text-gray-500">Maxsus to'lov turi</p>
-                    <p className="text-sm text-gray-700">{multiPayCustomType}</p>
-                  </div>
-                )}
-                {confirmNote && (
-                  <div className="border-t pt-2">
-                    <p className="text-[10px] text-gray-500">Izoh</p>
-                    <p className="text-sm text-gray-700">{confirmNote}</p>
-                  </div>
-                )}
-              </div>
-            </div>
-            <DialogFooter className="gap-2">
-              <Button variant="outline" size="sm" onClick={() => setShowMultiPayConfirm(false)} className="h-8 text-xs">
-                Bekor qilish
-              </Button>
-              <Button size="sm" onClick={confirmHandler} disabled={multiPayLoading} className="h-8 text-xs ">
-                {multiPayLoading ? (
-                  <><Loader2 className="h-3 w-3 mr-1 animate-spin" /> To'lanmoqda...</>
-                ) : (
-                  <><CheckCircle className="h-3 w-3 mr-1" /> Tasdiqlash</>
-                )}
-              </Button>
-            </DialogFooter>
-            </>);
-            })()}
-          </DialogContent>
-        </Dialog>
+        {/* One payment dialog for everything: search a student, pick months, split cash/card, print the receipt. */}
+        <PayDebtDialog
+          student={payTarget}
+          picker={showCreateModal}
+          preferGroupId={payTarget?.groupId}
+          onClose={() => {
+            setPayTarget(null);
+            setShowCreateModal(false);
+          }}
+          onPaid={() => {
+            loadData();
+            loadYearOverview();
+          }}
+        />
 
         {/* Note Edit Dialog */}
         <Dialog open={noteDialog !== null} onOpenChange={(open) => { if (!open) setNoteDialog(null); }}>

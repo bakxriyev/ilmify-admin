@@ -17,6 +17,11 @@ export interface Payment {
   created_at: string;
   updated_at: string;
   cancelled_at: string | null;
+  edited_at?: string | null;
+  edited_by?: string | null;
+  edit_count?: number;
+  cancel_reason?: string | null;
+  cancelled_by?: string | null;
   student?: { id: number; first_name: string; last_name: string; phone_number?: string };
   group?: { id: number; name: string; monthly_price?: number };
 }
@@ -34,7 +39,9 @@ export interface GroupPaymentSummary {
   paid_amount: number;
   debt: number;
   overdue_lessons: number;
+  overdue_days?: number;
   joined_date?: string;
+  left_date?: string | null;
 }
 
 export interface PaymentStats {
@@ -144,8 +151,13 @@ export const paymentsApi = {
   update: (id: number, data: { amount?: number; status?: string; paid_at?: string; payment_type?: string; cash_amount?: number; card_amount?: number; note?: string }) =>
     api.patch<Payment>(`/payments/${id}`, data).then(r => r.data),
 
-  remove: (id: number) =>
-    api.delete(`/payments/${id}`).then(r => r.data),
+  /** A correction by an administrator: amount, type (cash/card/both/online), date, note. */
+  edit: (id: number, data: { amount?: number; payment_type?: string; cash_amount?: number; card_amount?: number; paid_at?: string; note?: string; status?: 'paid' | 'partial' }) =>
+    api.patch<Payment>(`/payments/${id}/edit`, data).then(r => r.data),
+
+  /** Cancelling needs a reason and the typed word BEKOR (the server checks both). */
+  remove: (id: number, why: { reason: string; confirm: string }) =>
+    api.delete(`/payments/${id}`, { data: why }).then(r => r.data),
 
   getCancelled: () =>
     api.get<Payment[]>('/payments/cancelled').then(r => r.data),

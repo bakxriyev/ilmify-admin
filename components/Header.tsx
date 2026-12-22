@@ -42,7 +42,7 @@ export function usePageTitle() {
   const pathname = usePathname();
   const { section, item, leaf } = findActive(pathname);
   if (leaf) return { section: section?.label, group: item?.label, title: leaf.label };
-  if (item) return { section: section?.label, title: item.label };
+  if (item) return { section: section?.primary ? undefined : section?.label, title: item.label };
   const extra = EXTRA_TITLES.find(([p]) => pathname === p || pathname.startsWith(p + '/'));
   return { title: extra?.[1] ?? 'Ilmify Edu' };
 }

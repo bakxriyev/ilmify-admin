@@ -3,6 +3,8 @@ import api from '../lib/api';
 
 // ---------- Types ----------
 export interface Teacher {
+  /** Branch (filial) the record belongs to. */
+  branch_id?: number | string | null;
   id: string;
   first_name: string;
   last_name: string;

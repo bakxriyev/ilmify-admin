@@ -32,7 +32,7 @@ export function IconBtn({ label, onClick, disabled, danger, children }: { label:
   );
 }
 
-export const WEB_URL = (process.env.NEXT_PUBLIC_WEB_URL || 'https://ilmify-edu.uz').replace(/\/$/, '');
+export const WEB_URL = (process.env.NEXT_PUBLIC_WEB_URL || 'https://www.ilmify-edu.uz').replace(/\/$/, '');
 /**
  * The CD exam computer, with no center or other id in the address. Set NEXT_PUBLIC_CD_URL to
  * https://cd.ilmify-edu.uz once that domain is attached to the web project on Vercel.

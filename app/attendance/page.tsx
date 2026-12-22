@@ -5,7 +5,7 @@ import Link from 'next/link';
 import Layout from '@/components/Layout';
 import {
   Search, Users, Calendar, ChevronLeft, ChevronRight, RefreshCw, Phone, GraduationCap,
-  DoorOpen, ChevronDown, Wallet, AlertTriangle, Check, X, CalendarDays, School,
+  DoorOpen, ChevronDown, AlertTriangle, Check, X, CalendarDays, School,
 } from 'lucide-react';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,7 @@ import { groupStudentsApi, type GroupStudent } from '@/services/groupStudentApi'
 import { attendanceApi, type MonthlyStats, type AttendanceCell } from '@/services/attendanceApi';
 import { paymentsApi } from '@/services/paymentsApi';
 import toast from 'react-hot-toast';
+import { StudentFinance } from '@/components/finance/StudentFinance';
 
 /* -------------------------------------------------------------------------- */
 /* Types, helpers                                                             */
@@ -101,8 +102,6 @@ export default function AttendancePage() {
 
   // Student modal
   const [modalRel, setModalRel] = useState<GroupStudent | null>(null);
-  const [debts, setDebts] = useState<any>(null);
-  const [modalLoading, setModalLoading] = useState(false);
 
   /* ---------------- loading ---------------- */
 
@@ -169,6 +168,17 @@ export default function AttendancePage() {
     });
     loadStats(id, year, month, mySeq);
   }, [selected, year, month, loadStats]);
+
+  /** After a payment: refresh the debts shown in the grid (and the open student card). */
+  const reloadPayments = useCallback(async () => {
+    if (!selected) return;
+    try {
+      const rows = await paymentsApi.findByGroup(Number(selected.id), month + 1, year);
+      const map: Record<number, PayInfo> = {};
+      rows.forEach((it: any) => { map[it.student.id] = { debt: it.debt || 0, status: it.status }; });
+      setPayments(map);
+    } catch {}
+  }, [selected, month, year]);
 
   useEffect(() => () => {
     if (statsTimer.current) clearTimeout(statsTimer.current);
@@ -245,18 +255,7 @@ export default function AttendancePage() {
   const openCell = useCallback((sid: number, lid: number) => setActive({ sid, lid }), []);
   const closeCell = useCallback(() => setActive(null), []);
 
-  const openStudent = useCallback(async (rel: GroupStudent) => {
-    setModalRel(rel);
-    setDebts(null);
-    setModalLoading(true);
-    try {
-      setDebts(await paymentsApi.getStudentDebts(rel.student!.id));
-    } catch {
-      setDebts(null);
-    } finally {
-      setModalLoading(false);
-    }
-  }, []);
+  const openStudent = useCallback((rel: GroupStudent) => setModalRel(rel), []);
 
   /* ---------------- render ---------------- */
 
@@ -456,12 +455,11 @@ export default function AttendancePage() {
 
       <StudentDialog
         rel={modalRel}
-        loading={modalLoading}
-        debts={debts}
         cells={modalRel ? byStudent[modalRel.student!.id] : undefined}
         lessons={lessonMeta}
         joinDate={modalRel ? joinDates[modalRel.student!.id] : undefined}
-        onClose={() => { setModalRel(null); setDebts(null); }}
+        onClose={() => setModalRel(null)}
+        onMoney={reloadPayments}
       />
     </Layout>
   );
@@ -566,6 +564,7 @@ const StudentRow = memo(function StudentRow({
   onOpenStudent: (rel: GroupStudent) => void;
 }) {
   const s = rel.student!;
+  const owes = !!pay && pay.debt > 0;
   const { present, total, maxStreak } = rowStats(cells, lessons, joinDate);
   const warn = maxStreak >= 3;
   const pct = total ? Math.round((present / total) * 100) : null;
@@ -594,9 +593,9 @@ const StudentRow = memo(function StudentRow({
                 </span>
               )}
             </span>
-            {pay && pay.debt > 0 ? (
+            {owes ? (
               <span className="flex items-center gap-1 text-[11px] font-medium text-[var(--bad)]">
-                <Wallet className="size-3" /> <span className="tabular">{formatSum(pay.debt)}</span> so&apos;m qarz
+                <span className="tabular whitespace-nowrap">{formatSum(pay!.debt)}</span> soʻm qarz
               </span>
             ) : (
               <span className="text-[11px] font-medium text-[var(--ok)]">To&apos;lov qilgan</span>
@@ -730,21 +729,20 @@ function EditorBody({ onPresent, onAbsent, onClose }: { onPresent: () => void; o
 }
 
 function StudentDialog({
-  rel, loading, debts, cells, lessons, joinDate, onClose,
+  rel, cells, lessons, joinDate, onClose, onMoney,
 }: {
   rel: GroupStudent | null;
-  loading: boolean;
-  debts: any;
   cells?: Cells;
   lessons: LessonMeta[];
   joinDate?: string;
   onClose: () => void;
+  onMoney: () => void;
 }) {
   const s = rel?.student;
   const st = rowStats(cells, lessons, joinDate);
   return (
     <Dialog open={!!rel} onOpenChange={(v) => { if (!v) onClose(); }}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-h-[94dvh] max-w-2xl overflow-y-auto overflow-x-hidden [&>*]:min-w-0">
         {s && (
           <>
             <DialogHeader>
@@ -774,45 +772,12 @@ function StudentDialog({
               </div>
             )}
 
-            {loading ? (
-              <div className="space-y-2"><Skeleton className="h-16 w-full" /><Skeleton className="h-24 w-full" /></div>
-            ) : debts ? (
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-2">
-                  <Metric label="Jami qarzdorlik" value={`${formatSum(debts.total_debt)} so'm`} tone={debts.total_debt > 0 ? 'bad' : undefined} small />
-                  <Metric label="To'lagan summa" value={`${formatSum(debts.paid_total)} so'm`} tone="ok" small />
-                </div>
-                <MoneyList title="Qarzdor oylar" rows={debts.debts} tone="bad" empty="Qarzdorlik yo'q" />
-                {debts.paid_payments?.length > 0 && <MoneyList title="To'langan oylar" rows={debts.paid_payments} tone="ok" />}
-              </div>
-            ) : (
-              <p className="py-4 text-center text-[13.5px] text-[var(--muted-foreground)]">To&apos;lov ma&apos;lumoti yuklanmadi.</p>
-            )}
+            {/* Debts, payments, own price and debt changes: the same card as everywhere else. */}
+            <StudentFinance studentId={Number(s.id)} name={`${s.first_name} ${s.last_name}`.trim()} preferGroupId={rel?.group_id ? Number(rel.group_id) : undefined} onChanged={onMoney} />
           </>
         )}
       </DialogContent>
     </Dialog>
-  );
-}
-
-function MoneyList({ title, rows, tone, empty }: { title: string; rows?: any[]; tone: 'ok' | 'bad'; empty?: string }) {
-  return (
-    <div>
-      <h4 className="mb-1.5 text-[13px] font-semibold">{title}</h4>
-      <div className="max-h-44 overflow-y-auto rounded-[14px] border border-[var(--border)]">
-        {rows?.length ? rows.map((r: any, i: number) => (
-          <div key={r.id ?? i} className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-3 py-2.5 last:border-0">
-            <div className="min-w-0">
-              <p className="text-[13.5px] font-medium">{r.month_name} {r.year}</p>
-              <p className="truncate text-[12px] text-[var(--muted-foreground)]">{r.group_name}</p>
-            </div>
-            <span className={cn('tabular shrink-0 text-[13.5px] font-semibold', tone === 'ok' ? 'text-[var(--ok)]' : 'text-[var(--bad)]')}>
-              {formatSum(r.amount)} so&apos;m
-            </span>
-          </div>
-        )) : <p className="px-3 py-4 text-center text-[13px] text-[var(--muted-foreground)]">{empty}</p>}
-      </div>
-    </div>
   );
 }
 

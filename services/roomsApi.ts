@@ -1,6 +1,8 @@
 import api from '../lib/api';
 
 export interface Room {
+  /** Branch (filial) the record belongs to. */
+  branch_id?: number | string | null;
   id: string;
   name: string;
   capacity: number;

@@ -31,7 +31,7 @@ export function BranchField({
   const show = b.loaded && b.multi && !b.locked;
 
   useEffect(() => {
-    if (autoDefault && show && (value == null || value === '') && b.defaultId) onChange(b.defaultId);
+    if (autoDefault && show && !Number(value) && b.defaultId) onChange(b.defaultId);
   }, [autoDefault, show, value, b.defaultId, onChange]);
 
   if (!show) return null;
@@ -40,7 +40,7 @@ export function BranchField({
       <Label className="flex items-center gap-1.5">
         <Building2 className="size-3.5 text-[var(--faint)]" /> {label}
       </Label>
-      <Select value={value != null && value !== '' ? String(value) : undefined} onValueChange={(v) => onChange(Number(v))}>
+      <Select value={Number(value) ? String(value) : undefined} onValueChange={(v) => { if (v) onChange(Number(v)); }}>
         <SelectTrigger>
           <SelectValue placeholder="Filialni tanlang" />
         </SelectTrigger>

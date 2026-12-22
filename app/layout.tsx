@@ -12,7 +12,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: 'Ilmify Edu',
+  title: 'Ilmify Edu - ta\'lim boshqaruv tizimi',
   description: 'Ilmify Education - ta\'lim boshqaruv tizimi',
 };
 

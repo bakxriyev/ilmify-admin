@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { BookOpen, Check, ChevronLeft, ChevronRight, Languages, Loader2 } from 'lucide-react';
+import { AlertTriangle, BookOpen, CalendarDays, Check, ChevronLeft, ChevronRight, Clock, GraduationCap, Languages, Loader2, Users, Wallet } from 'lucide-react';
+import { useCenterGroups } from './shared';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -25,6 +26,15 @@ const PARITY: { key: Parity; label: string; days: string }[] = [
   { key: 'everyday', label: 'Har kuni', days: 'Du – Ju / Sh' },
 ];
 const DURATIONS = [1, 3, 6, 9, 12];
+const TIMES = ['08:00', '09:30', '11:00', '14:00', '15:30', '17:00', '18:30'];
+const PRICES = [500000, 580000, 600000, 700000];
+const PARITY_WORD: Record<Parity, string> = { odd: 'toq', even: 'juft', everyday: 'har kun' };
+/** hh:mm + minutes, clamped to the day. */
+const addMin = (t: string, m: number) => {
+  const [h, mm] = t.split(':').map(Number);
+  const x = Math.min(23 * 60 + 59, h * 60 + mm + m);
+  return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`;
+};
 
 /** JS weekdays (0 = Sun) a group meets on; mirrors the backend's lesson generator. */
 export function lessonDays(parity: Parity, weekdays: 'mon-fri' | 'mon-sat'): number[] {
@@ -70,6 +80,7 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
     end_time: '15:30',
     months: 3,
     branch_id: null as number | null,
+    endTouched: false,
   };
   const [f, setF] = useState(blank);
   const set = (p: Partial<typeof blank>) => setF((x) => ({ ...x, ...p }));
@@ -99,14 +110,14 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
   // A group lives in one branch: its teachers and room come from that branch.
   const inBranch = <T extends { branch_id?: number | string | null }>(x: T) =>
     !f.branch_id || x.branch_id == null || Number(x.branch_id) === f.branch_id;
-  const mains = teachers.filter((t) => t.teacher_type === 'MAIN_TEACHER' && inBranch(t as any));
-  const supports = teachers.filter((t) => t.teacher_type === 'SUPPORT' && inBranch(t as any));
-  const branchRooms = rooms.filter((r) => inBranch(r as any));
+  const mains = teachers.filter((t) => t.teacher_type === 'MAIN_TEACHER' && inBranch(t));
+  const supports = teachers.filter((t) => t.teacher_type === 'SUPPORT' && inBranch(t));
+  const branchRooms = rooms.filter((r) => inBranch(r));
   const pickBranch = (id: number) =>
     setF((x) => {
       if (x.branch_id === id) return x;
-      const okT = (tid: string) => !tid || teachers.some((t) => String(t.id) === tid && Number((t as any).branch_id) === id);
-      const okR = !x.room_id || rooms.some((r) => String(r.id) === x.room_id && Number((r as any).branch_id) === id);
+      const okT = (tid: string) => !tid || teachers.some((t) => String(t.id) === tid && Number(t.branch_id) === id);
+      const okR = !x.room_id || rooms.some((r) => String(r.id) === x.room_id && Number(r.branch_id) === id);
       return {
         ...x,
         branch_id: id,
@@ -125,10 +136,26 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
     !timeOk && 'Tugash vaqti boshlanishdan keyin bo‘lsin',
   ].filter(Boolean) as string[];
 
-  const pickLevel = (l: GLevel) => {
-    const auto = `${l.name}${l.title && l.title !== l.name ? ` ${l.title}` : ''}`;
-    set({ level_id: l.id, ...(f.nameTouched ? {} : { name: auto }) });
-  };
+  const pickLevel = (l: GLevel) => set({ level_id: l.id });
+
+  // Name follows the center's own pattern ("Intermediate 14:00 toq") until typed over.
+  const autoName = level ? `${level.name} ${f.start_time} ${PARITY_WORD[f.parity]}` : '';
+  useEffect(() => {
+    if (!f.nameTouched && autoName) setF((x) => (x.nameTouched || x.name === autoName ? x : { ...x, name: autoName }));
+  }, [autoName, f.nameTouched]);
+
+  const pickStart = (t: string) => setF((x) => ({ ...x, start_time: t, ...(x.endTouched ? {} : { end_time: addMin(t, 90) }) }));
+
+  // Same teacher, same time, overlapping days: say so before it is created.
+  const existing = useCenterGroups();
+  const overlap = (a: Parity, b: Parity | null) => !!b && (a === 'everyday' || b === 'everyday' || a === b);
+  const teacherName = (() => {
+    const t = teachers.find((x) => String(x.id) === f.teacher_id);
+    return t ? `${t.first_name} ${t.last_name}`.trim() : '';
+  })();
+  const clash = teacherName
+    ? (existing || []).find((g) => g.teacher === teacherName && g.time === f.start_time && overlap(f.parity, g.parity))
+    : undefined;
 
   const submit = async () => {
     if (problems.length || busy) {
@@ -172,10 +199,9 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
           <SheetDescription>Jadval shu yerda tuziladi: darslar boshlanish sanasidan avtomatik qo‘yiladi.</SheetDescription>
         </SheetHeader>
 
-        <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">
+        <div className="flex-1 space-y-3 overflow-y-auto bg-[color-mix(in_oklab,var(--muted)_45%,transparent)] px-4 py-4 sm:px-5">
           {/* subject */}
-          <section className="space-y-2.5">
-            <Label>Fan</Label>
+          <Block icon={GraduationCap} title="Fan va daraja" hint="Daraja guruh nomi va hisobotlarda koʻrinadi">
             <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Fan">
               {([
                 ['english', 'Ingliz tili', Languages],
@@ -222,10 +248,11 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
                 </div>
               </div>
             )}
-          </section>
+          </Block>
 
           {/* basics */}
-          <section className="grid gap-3 sm:grid-cols-2">
+          <Block icon={Users} title="Guruh" hint="Filial, oʻqituvchi va xona">
+          <div className="grid gap-3 sm:grid-cols-2">
             <BranchField value={f.branch_id} onChange={pickBranch} className="sm:col-span-2" />
             <div className="space-y-1.5 sm:col-span-2">
               <Label htmlFor="g-name">Guruh nomi</Label>
@@ -246,23 +273,41 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
                 {branchRooms.map((r) => <option key={r.id} value={r.id}>{r.name}{r.capacity ? ` · ${r.capacity} o‘rin` : ''}</option>)}
               </NativeSelect>
             </Field>
-            <Field label="Oylik to‘lov" id="g-price">
-              <div className="flex h-10 items-center rounded-[10px] border border-[var(--border)] px-3 focus-within:border-[var(--accent)]">
+            {clash && (
+              <p className="flex items-start gap-2 rounded-[12px] bg-[color-mix(in_oklab,var(--warn)_12%,transparent)] px-3 py-2 text-[12.5px] text-[color-mix(in_oklab,var(--warn)_80%,var(--foreground))] sm:col-span-2">
+                <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                {teacherName}da shu vaqtda “{clash.name}” guruhi bor. Vaqt yoki kunlarni tekshiring.
+              </p>
+            )}
+          </div>
+          </Block>
+
+          <Block icon={Wallet} title="Oylik toʻlov" hint="Har oy uchun hisoblanadigan summa">
+            <div className="space-y-2.5">
+              <div className="flex h-11 items-center rounded-[12px] border border-[var(--border)] px-3.5 focus-within:border-[var(--accent)] focus-within:shadow-[0_0_0_3px_var(--accent-soft)]">
                 <input
                   id="g-price"
                   inputMode="numeric"
                   value={f.price ? Number(f.price).toLocaleString('ru-RU') : ''}
                   onChange={(e) => set({ price: e.target.value.replace(/\D/g, '').slice(0, 9) })}
                   placeholder="0"
-                  className="h-full min-w-0 flex-1 bg-transparent text-[14px] tabular-nums outline-none"
+                  className="h-full min-w-0 flex-1 bg-transparent text-[15px] font-semibold tabular-nums outline-none"
                 />
                 <span className="ml-2 text-[13px] text-[var(--muted-foreground)]">so‘m</span>
               </div>
-            </Field>
-          </section>
+              <div className="flex flex-wrap gap-1.5">
+                {PRICES.map((p) => (
+                  <Pill key={p} on={Number(f.price) === p} onClick={() => set({ price: String(p) })}>
+                    {p.toLocaleString('ru-RU')}
+                  </Pill>
+                ))}
+              </div>
+            </div>
+          </Block>
 
           {/* schedule */}
-          <section className="space-y-3">
+          <Block icon={CalendarDays} title="Jadval" hint="Darslar shu jadval boʻyicha avtomatik qoʻyiladi">
+          <div className="space-y-3.5">
             <Label>Dars kunlari</Label>
             <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Dars kunlari">
               {PARITY.map((p) => {
@@ -300,15 +345,25 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
                 ))}
               </div>
             )}
+            <div className="space-y-1.5">
+              <p className="flex items-center gap-1.5 text-[12.5px] text-[var(--muted-foreground)]"><Clock className="size-3.5" /> Dars vaqti</p>
+              <div className="flex flex-wrap gap-1.5">
+                {TIMES.map((t) => (
+                  <Pill key={t} on={f.start_time === t} onClick={() => pickStart(t)}>
+                    {t}
+                  </Pill>
+                ))}
+              </div>
+            </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <Field label="Boshlanish sanasi" id="g-start" className="col-span-2 sm:col-span-1">
                 <Input id="g-start" type="date" value={f.start_date} onChange={(e) => set({ start_date: e.target.value })} />
               </Field>
               <Field label="Boshlanadi" id="g-t1">
-                <Input id="g-t1" type="time" value={f.start_time} onChange={(e) => set({ start_time: e.target.value })} />
+                <Input id="g-t1" type="time" value={f.start_time} onChange={(e) => pickStart(e.target.value)} />
               </Field>
               <Field label="Tugaydi" id="g-t2">
-                <Input id="g-t2" type="time" value={f.end_time} onChange={(e) => set({ end_time: e.target.value })} aria-invalid={!timeOk} />
+                <Input id="g-t2" type="time" value={f.end_time} onChange={(e) => set({ end_time: e.target.value, endTouched: true })} aria-invalid={!timeOk} />
               </Field>
             </div>
             <div className="space-y-1.5">
@@ -327,15 +382,26 @@ export function GroupCreateSheet({ open, onOpenChange, onCreated }: { open: bool
                 ))}
               </div>
             </div>
-          </section>
+          </div>
+          </Block>
 
           <PlanPreview dates={dates} start={f.start_date} startsOff={startsOff} />
         </div>
 
-        <div className="flex items-center gap-3 border-t border-[var(--border)] px-5 py-3.5">
-          <p className="min-w-0 flex-1 truncate text-[12.5px] text-[var(--muted-foreground)]">
-            {problems.length ? problems[0] : <><span className="font-semibold tabular-nums text-[var(--foreground)]">{dates.length}</span> ta dars · {f.start_time}{f.end_time ? `–${f.end_time}` : ''}</>}
-          </p>
+        <div className="flex items-center gap-3 border-t border-[var(--border)] bg-[color-mix(in_oklab,var(--card)_70%,transparent)] px-5 py-3.5">
+          <div className="min-w-0 flex-1">
+            {problems.length ? (
+              <p className="truncate text-[12.5px] text-[var(--warn)]">{problems[0]}</p>
+            ) : (
+              <>
+                <p className="truncate text-[13px] font-semibold">{f.name.trim()}</p>
+                <p className="truncate text-[12px] text-[var(--muted-foreground)]">
+                  <span className="tabular-nums">{dates.length}</span> ta dars · {f.start_time}{f.end_time ? `–${f.end_time}` : ''}
+                  {f.price ? ` · ${Number(f.price).toLocaleString('ru-RU')} soʻm/oy` : ''}
+                </p>
+              </>
+            )}
+          </div>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Bekor</Button>
           <Button onClick={submit} disabled={busy} className="gap-1.5">
             {busy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Yaratish
@@ -361,7 +427,7 @@ function PlanPreview({ dates, start, startsOff }: { dates: string[]; start: stri
   const cells: (string | null)[] = [...Array(lead).fill(null), ...Array.from({ length: total }, (_, k) => `${ym}-${String(k + 1).padStart(2, '0')}`)];
   const inMonth = dates.filter((d) => d.startsWith(ym)).length;
   return (
-    <section className="rounded-[16px] border border-[var(--border)] p-4">
+    <section className="rounded-[18px] border border-[var(--border)] bg-[var(--card)] p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div>
           <p className="text-[14px] font-semibold">{UZ_MONTHS[m - 1][0].toUpperCase() + UZ_MONTHS[m - 1].slice(1)} {y}</p>
@@ -400,6 +466,39 @@ function PlanPreview({ dates, start, startsOff }: { dates: string[]; start: stri
   );
 }
 
+function Block({ icon: Icon, title, hint, children }: { icon: React.ComponentType<{ className?: string }>; title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-[18px] border border-[var(--border)] bg-[color-mix(in_oklab,var(--card)_80%,transparent)] p-4 shadow-[0_1px_2px_rgb(15_23_42/0.04)]">
+      <header className="mb-3.5 flex items-center gap-2.5">
+        <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-[var(--accent-soft)] text-[var(--accent)]">
+          <Icon className="size-4" />
+        </span>
+        <span className="min-w-0">
+          <span className="block text-[14.5px] font-semibold tracking-[-0.01em]">{title}</span>
+          {hint && <span className="block truncate text-[12px] text-[var(--muted-foreground)]">{hint}</span>}
+        </span>
+      </header>
+      {children}
+    </section>
+  );
+}
+
+function Pill({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={cn(
+        'h-8 min-w-[64px] rounded-full border px-3 text-[12.5px] font-medium tabular-nums transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.96]',
+        on ? 'border-[var(--accent)] bg-[var(--accent)] text-white' : 'border-[var(--border)] hover:border-[color-mix(in_oklab,var(--accent)_45%,var(--border))]',
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
 function Field({ label, id, className, children }: { label: string; id: string; className?: string; children: React.ReactNode }) {
   return (
     <div className={cn('space-y-1.5', className)}>
@@ -415,7 +514,7 @@ function NativeSelect({ id, value, onChange, placeholder, children }: { id: stri
       id={id}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="h-10 w-full rounded-[10px] border border-[var(--border)] bg-transparent px-3 text-[14px] outline-none focus:border-[var(--accent)]"
+      className="h-10 w-full rounded-[10px] border border-[var(--border)] bg-[var(--card)] px-3 text-[14px] outline-none transition-[border-color,box-shadow] focus:border-[var(--accent)] focus:shadow-[0_0_0_3px_var(--accent-soft)]"
     >
       <option value="">{placeholder}</option>
       {children}

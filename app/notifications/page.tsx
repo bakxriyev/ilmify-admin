@@ -243,13 +243,13 @@ export default function NotificationsPage() {
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="bg-white border border-gray-200">
-            <TabsTrigger value="send" className="data-[state=active]:bg-blue-600 data-[state=active]:text-white">
+            <TabsTrigger value="send" className="">
               <Send className="h-4 w-4 mr-1.5" /> Xabar yuborish
             </TabsTrigger>
-            <TabsTrigger value="history" className="data-[state=active]:bg-blue-600 data-[state=active]:text-white">
+            <TabsTrigger value="history" className="">
               <History className="h-4 w-4 mr-1.5" /> Tarix
             </TabsTrigger>
-            <TabsTrigger value="templates" className="data-[state=active]:bg-blue-600 data-[state=active]:text-white">
+            <TabsTrigger value="templates" className="">
               <FileText className="h-4 w-4 mr-1.5" /> Shablonlar
             </TabsTrigger>
           </TabsList>

@@ -1,184 +1,241 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import toast from 'react-hot-toast';
+import { ArrowLeft, Heart, Loader2, UserPlus, Users } from 'lucide-react';
 import Layout from '@/components/Layout';
-import { BranchField } from '@/components/shell/BranchField';
-import { ArrowLeft, User, Phone, Heart } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import StudentForm, { StudentFormData } from '@/components/StudentForm';
-import { studentsApi } from '../../../services/studentApi';
+import { Switch } from '@/components/ui/switch';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { PageShell, PageHeader, Chip, formatSum } from '@/components/kit';
+import { BranchField } from '@/components/shell/BranchField';
+import { FormField, FormSection, PasswordInput, PhoneInput, PhotoPicker, PreviewCard, makePassword, phoneFull, prettyPhone } from '@/components/people/form';
+import { studentsApi } from '@/services/studentApi';
+import { groupsApi } from '@/services/groupsApi';
+import { groupStudentsApi } from '@/services/groupStudentApi';
+import { useBranch } from '@/lib/branch';
+import { cn } from '@/lib/utils';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 export default function NewStudentPage() {
   const router = useRouter();
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  // Parent fields
-  const [parentFirstName, setParentFirstName] = useState('');
-  const [parentLastName, setParentLastName] = useState('');
-  const [parentPhoneNumber, setParentPhoneNumber] = useState('');
+  const br = useBranch();
+  const [f, setF] = useState({ first: '', last: '', phone: '', password: '', age: '' });
+  const [photo, setPhoto] = useState<File | null>(null);
   const [branchId, setBranchId] = useState<number | null>(null);
+  // The parent: by default the student's own number (the usual case for children's phones).
+  const [sameParent, setSameParent] = useState(true);
+  const [p, setP] = useState({ first: '', last: '', phone: '' });
+  const [groups, setGroups] = useState<any[] | null>(null);
+  const [groupId, setGroupId] = useState('none');
+  const [joined, setJoined] = useState(today);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
 
-  const handleSubmit = async (data: StudentFormData) => {
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setF((x) => (x.password ? x : { ...x, password: makePassword() })));
+    return () => cancelAnimationFrame(id);
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    groupsApi
+      .getAll({ limit: 300 } as any)
+      .then((r: any) => live && setGroups((r?.data ?? r ?? []).filter((g: any) => g.isActive !== false && g.is_active !== false)))
+      .catch(() => live && setGroups([]));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  // Groups of the chosen branch only, when the center has several.
+  const shownGroups = useMemo(
+    () => (groups || []).filter((g: any) => !br.multi || !branchId || g.branch_id == null || String(g.branch_id) === String(branchId)),
+    [groups, br.multi, branchId],
+  );
+  const group = shownGroups.find((g: any) => String(g.id) === groupId);
+
+  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => {
+    setF((x) => ({ ...x, [k]: v }));
+    if (errors[k]) setErrors((e) => ({ ...e, [k]: '' }));
+  };
+  const setPar = <K extends keyof typeof p>(k: K, v: (typeof p)[K]) => {
+    setP((x) => ({ ...x, [k]: v }));
+    const key = `p_${k}`;
+    if (errors[key]) setErrors((e) => ({ ...e, [key]: '' }));
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const err: Record<string, string> = {};
+    if (!f.first.trim()) err.first = 'Ismni kiriting';
+    if (!f.last.trim()) err.last = 'Familiyani kiriting';
+    if (f.phone.length !== 9) err.phone = 'Telefon raqamni toʻliq kiriting';
+    if (f.password.trim().length < 6) err.password = 'Parol kamida 6 belgi boʻlsin';
+    if (f.age && (Number(f.age) < 3 || Number(f.age) > 99)) err.age = 'Yosh 3–99 oraligʻida';
+    if (!sameParent) {
+      if (!p.first.trim()) err.p_first = 'Ota-ona ismini kiriting';
+      if (p.phone.length !== 9) err.p_phone = 'Telefon raqamni toʻliq kiriting';
+    }
+    setErrors(err);
+    if (Object.keys(err).length) return toast.error('Maydonlarni tekshiring');
+
+    setSaving(true);
     try {
-      setIsSubmitting(true);
-      setError(null);
+      const fd = new FormData();
+      fd.append('first_name', f.first.trim());
+      fd.append('last_name', f.last.trim());
+      fd.append('phone_number', phoneFull(f.phone));
+      fd.append('password', f.password.trim());
+      if (f.age) fd.append('age', String(Number(f.age)));
+      if (photo) fd.append('photo', photo, photo.name);
+      fd.append('parent_first_name', sameParent ? f.first.trim() : p.first.trim());
+      fd.append('parent_last_name', sameParent ? f.last.trim() : p.last.trim() || f.last.trim());
+      fd.append('parent_phone_number', phoneFull(sameParent ? f.phone : p.phone));
+      const st: any = await studentsApi.create(fd, branchId);
 
-      if (!data.first_name?.trim()) throw new Error('Ism kiritilishi shart');
-      if (!data.last_name?.trim()) throw new Error('Familiya kiritilishi shart');
-      if (!data.password || data.password.length < 6) {
-        throw new Error('Parol kamida 6 belgidan iborat boʻlishi kerak');
+      if (group && st?.id) {
+        try {
+          await groupStudentsApi.addStudent({ group_id: Number(group.id), student_id: Number(st.id), joined_date: joined });
+        } catch (e3: any) {
+          toast.error(`Oʻquvchi yaratildi, lekin guruhga qoʻshilmadi: ${e3?.response?.data?.message || 'xatolik'}`);
+        }
       }
-
-      const formData = new FormData();
-      formData.append('first_name', data.first_name.trim());
-      formData.append('last_name', data.last_name.trim());
-      formData.append('phone_number', data.phone_number.trim());
-      formData.append('password', data.password);
-
-      if (data.photo instanceof File) {
-        formData.append('photo', data.photo, data.photo.name);
-      } else if (typeof data.photo === 'string' && data.photo) {
-        formData.append('photo', data.photo);
-      }
-
-      // Parent fields - auto-generate from student data if not filled
-      if (parentFirstName.trim()) {
-        formData.append('parent_first_name', parentFirstName.trim());
-      } else {
-        formData.append('parent_first_name', data.first_name.trim());
-      }
-      if (parentLastName.trim()) {
-        formData.append('parent_last_name', parentLastName.trim());
-      } else {
-        formData.append('parent_last_name', data.last_name.trim());
-      }
-      if (parentPhoneNumber.trim()) {
-        formData.append('parent_phone_number', parentPhoneNumber.trim());
-      } else if (data.phone_number?.trim()) {
-        formData.append('parent_phone_number', data.phone_number.trim());
-      }
-
-      await studentsApi.create(formData, branchId);
-
-      router.push('/students');
-    } catch (err: any) {
-      console.error('Xatolik:', err);
-      const backendMessage = err.response?.data?.message;
-      const message = backendMessage || err.message || 'Student qoʻshishda xatolik';
-      setError(message);
-    } finally {
-      setIsSubmitting(false);
+      toast.success('Oʻquvchi qoʻshildi');
+      router.push(st?.id ? `/students/${st.id}` : '/students');
+    } catch (e2: any) {
+      const m = e2?.response?.data?.message;
+      toast.error(Array.isArray(m) ? m[0] : m || e2?.message || 'Qoʻshib boʻlmadi');
+      setSaving(false);
     }
   };
 
   return (
     <Layout>
-      <div className="min-h-screen bg-gray-50 p-6">
-        <div className="max-w-3xl mx-auto">
-          <Button
-            variant="ghost"
-            onClick={() => router.back()}
-            className="text-gray-600 hover:text-gray-900 mb-4"
-          >
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Orqaga
-          </Button>
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Yangi Student Qoʻshish</h1>
-          <p className="text-gray-500 mb-6">Student maʼlumotlarini toʻldiring</p>
+      <PageShell className="max-w-[1080px]">
+        <Link href="/students" className="kit-rise inline-flex items-center gap-1.5 rounded-[10px] px-2 py-1.5 text-[13.5px] font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]">
+          <ArrowLeft className="size-4" /> Studentlar
+        </Link>
+        <PageHeader title="Yangi oʻquvchi" subtitle="Oʻquvchi ilovaga telefon raqami va shu parol bilan kiradi." />
 
-          <Card className="border-gray-100 shadow-sm">
-            <CardHeader>
-              <CardTitle className="text-lg text-gray-900">Student maʼlumotlari</CardTitle>
-              <CardDescription>
-                <span className="text-red-500">*</span> belgisi majburiy maydonlar
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <BranchField
-                value={branchId}
-                onChange={setBranchId}
-                hint="Oʻquvchi shu filialning roʻyxati, guruhlari va toʻlovlarida koʻrinadi."
-                className="mb-5"
-              />
-              <StudentForm
-                onSubmit={handleSubmit}
-                isSubmitting={isSubmitting}
-                submitLabel="Student Qoʻshish"
-                requirePassword={true}
-                onCancel={() => router.back()}
-                error={error}
-              />
-            </CardContent>
-          </Card>
-
-          {/* Parent Information Section */}
-          <Card className="border-gray-100 shadow-sm mt-6">
-            <CardHeader>
-              <CardTitle className="text-lg text-gray-900 flex items-center gap-2">
-                <Heart className="h-5 w-5 text-pink-500" />
-                Ota-ona ma'lumotlari
-              </CardTitle>
-              <CardDescription>
-                Ota-onaning ma'lumotlari ixtiyoriy
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-2">
-                  <Label htmlFor="parent_first_name" className="text-gray-700 font-medium">
-                    Ota-ona ismi
-                  </Label>
-                  <div className="relative">
-                    <Input
-                      id="parent_first_name"
-                      value={parentFirstName}
-                      onChange={(e) => setParentFirstName(e.target.value)}
-                      placeholder="Ota-ona ismi"
-                      className="pl-10 border-gray-300 focus:border-pink-500"
-                    />
-                    <User className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-pink-500" />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="parent_last_name" className="text-gray-700 font-medium">
-                    Ota-ona familiyasi
-                  </Label>
-                  <div className="relative">
-                    <Input
-                      id="parent_last_name"
-                      value={parentLastName}
-                      onChange={(e) => setParentLastName(e.target.value)}
-                      placeholder="Ota-ona familiyasi"
-                      className="pl-10 border-gray-300 focus:border-pink-500"
-                    />
-                    <User className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-purple-500" />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="parent_phone_number" className="text-gray-700 font-medium">
-                    Ota-ona telefoni
-                  </Label>
-                  <div className="relative">
-                    <Input
-                      id="parent_phone_number"
-                      value={parentPhoneNumber}
-                      onChange={(e) => setParentPhoneNumber(e.target.value)}
-                      placeholder="+998901234567"
-                      className="pl-10 border-gray-300 focus:border-pink-500"
-                    />
-                    <Phone className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-amber-500" />
-                  </div>
-                </div>
+        <form onSubmit={submit} noValidate className="mt-1 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="space-y-4">
+            <FormSection step={1} title="Shaxsiy maʼlumotlar" index={1}>
+              <PhotoPicker file={photo} onChange={setPhoto} first={f.first} last={f.last} />
+              <div className="mt-5 grid gap-4 sm:grid-cols-[1fr_1fr_110px]">
+                <FormField label="Ism" htmlFor="s-first" required error={errors.first}>
+                  <Input id="s-first" autoFocus value={f.first} onChange={(e) => set('first', e.target.value)} placeholder="Masalan, Zilola" className={cn(errors.first && 'border-[var(--bad)]')} />
+                </FormField>
+                <FormField label="Familiya" htmlFor="s-last" required error={errors.last}>
+                  <Input id="s-last" value={f.last} onChange={(e) => set('last', e.target.value)} placeholder="Masalan, Tursunova" className={cn(errors.last && 'border-[var(--bad)]')} />
+                </FormField>
+                <FormField label="Yosh" htmlFor="s-age" error={errors.age}>
+                  <Input id="s-age" inputMode="numeric" value={f.age} onChange={(e) => set('age', e.target.value.replace(/\D/g, '').slice(0, 2))} placeholder="—" className={cn('tabular', errors.age && 'border-[var(--bad)]')} />
+                </FormField>
               </div>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+            </FormSection>
+
+            <FormSection step={2} title="Kirish maʼlumotlari" sub="Parolni oʻquvchiga bering; keyin uning sahifasidan almashtirsa boʻladi." index={2}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField label="Telefon (login)" htmlFor="s-phone" required error={errors.phone}>
+                  <PhoneInput id="s-phone" value={f.phone} onChange={(v) => set('phone', v)} invalid={!!errors.phone} />
+                </FormField>
+                <FormField label="Parol" htmlFor="s-pw" required error={errors.password} hint="Avtomatik yaratildi, oʻzgartirsa boʻladi">
+                  <PasswordInput id="s-pw" value={f.password} onChange={(v) => set('password', v)} invalid={!!errors.password} />
+                </FormField>
+              </div>
+              <BranchField value={branchId} onChange={(id) => { setBranchId(id); setGroupId('none'); }} className="mt-4" hint="Oʻquvchi shu filialning roʻyxati, guruhlari va toʻlovlarida koʻrinadi." />
+            </FormSection>
+
+            <FormSection step={3} title="Ota-ona" sub="Ota-ona ilovasiga shu raqam bilan kiradi va farzandining davomati, toʻlovlarini koʻradi." index={3}>
+              <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[14px] border border-[var(--border)] px-4 py-3">
+                <span className="min-w-0">
+                  <span className="block text-[14px] font-medium">Oʻquvchining raqami bilan</span>
+                  <span className="block text-[12.5px] text-[var(--muted-foreground)]">Ota-ona akkaunti oʻquvchi raqamiga ochiladi</span>
+                </span>
+                <Switch checked={sameParent} onCheckedChange={setSameParent} aria-label="Oʻquvchining raqami bilan" />
+              </label>
+              {!sameParent && (
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <FormField label="Ota-ona ismi" htmlFor="p-first" required error={errors.p_first}>
+                    <Input id="p-first" value={p.first} onChange={(e) => setPar('first', e.target.value)} placeholder="Masalan, Dilnoza" className={cn(errors.p_first && 'border-[var(--bad)]')} />
+                  </FormField>
+                  <FormField label="Familiyasi" htmlFor="p-last">
+                    <Input id="p-last" value={p.last} onChange={(e) => setPar('last', e.target.value)} placeholder={f.last || 'Familiya'} />
+                  </FormField>
+                  <FormField label="Ota-ona telefoni" htmlFor="p-phone" required error={errors.p_phone} className="sm:col-span-2">
+                    <PhoneInput id="p-phone" value={p.phone} onChange={(v) => setPar('phone', v)} invalid={!!errors.p_phone} />
+                  </FormField>
+                </div>
+              )}
+            </FormSection>
+
+            <FormSection step={4} title="Guruh" sub="Ixtiyoriy: hoziroq guruhga qoʻshish mumkin." index={4}>
+              <div className="grid gap-4 sm:grid-cols-[1fr_180px]">
+                <FormField label="Guruh" htmlFor="s-group">
+                  <Select value={groupId} onValueChange={setGroupId}>
+                    <SelectTrigger id="s-group">
+                      <SelectValue placeholder={groups === null ? 'Yuklanmoqda…' : 'Guruhni tanlang'} />
+                    </SelectTrigger>
+                    <SelectContent className="max-h-[320px]">
+                      <SelectItem value="none">Hozircha guruhsiz</SelectItem>
+                      {shownGroups.map((g: any) => (
+                        <SelectItem key={g.id} value={String(g.id)}>
+                          {g.name}
+                          {g.mainTeacher ? ` · ${g.mainTeacher.first_name} ${g.mainTeacher.last_name || ''}`.trimEnd() : ''}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+                <FormField label="Qoʻshilgan sana" htmlFor="s-joined">
+                  <Input id="s-joined" type="date" value={joined} onChange={(e) => setJoined(e.target.value)} disabled={!group} className="tabular" />
+                </FormField>
+              </div>
+              {group && (
+                <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-[var(--muted-foreground)]">
+                  <Users className="size-3.5" /> {group.name}
+                  {(group.price ?? group.monthly_price) ? <span>· oylik {formatSum(group.price ?? group.monthly_price)} soʻm</span> : null}
+                  {group.room?.name ? <span>· {group.room.name}</span> : null}
+                </p>
+              )}
+            </FormSection>
+          </div>
+
+          <div className="space-y-3 lg:sticky lg:top-4">
+            <PreviewCard
+              title="Yangi oʻquvchi"
+              first={f.first}
+              last={f.last}
+              file={photo}
+              rows={[
+                { label: 'Login', value: prettyPhone(f.phone) },
+                { label: 'Parol', value: f.password, mono: true },
+                { label: 'Ota-ona', value: sameParent ? prettyPhone(f.phone) : prettyPhone(p.phone) },
+                { label: 'Guruh', value: group?.name },
+                ...(br.multi && branchId ? [{ label: 'Filial', value: br.nameOf(branchId) }] : []),
+              ]}
+            >
+              {f.age ? <Chip className="mt-1">{f.age} yosh</Chip> : <Chip icon={Heart} className="mt-1">Oʻquvchi</Chip>}
+            </PreviewCard>
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" className="flex-1" onClick={() => router.push('/students')}>Bekor qilish</Button>
+              <Button type="submit" className="flex-1" disabled={saving}>
+                {saving ? <Loader2 className="animate-spin" /> : <UserPlus />} Qoʻshish
+              </Button>
+            </div>
+          </div>
+        </form>
+      </PageShell>
     </Layout>
   );
 }

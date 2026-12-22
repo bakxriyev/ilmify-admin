@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Layout from '@/components/Layout';
+import { openStudentFinance } from '@/lib/studentFinance';
 import {
   Users, Plus, Search, RefreshCw, ChevronLeft, ChevronRight,
   Eye, Edit, Trash2, MoreVertical, Upload, X, AlertCircle, CheckCircle,
@@ -10,7 +11,7 @@ import {
   UserPlus, Download, Grid, List, Star, TrendingUp, Activity,
   Award, Clock, MapPin, Globe, BookOpen, MessageSquare, Bell,
   Settings, BarChart3, PieChart, Zap, Heart, Shield, Target,
-  ChevronDown, ChevronUp, Maximize2, Minimize2, KeyRound, XCircle
+  ChevronDown, ChevronUp, Maximize2, Minimize2, KeyRound, XCircle, Wallet,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -541,6 +542,9 @@ export default function StudentsPage() {
       <DropdownMenuContent align="end" className="min-w-[180px]">
         <DropdownMenuItem onClick={() => router.push(`/students/${student.id}`)}>
           <Eye className="mr-2 h-4 w-4" /> Koʻrish
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => openStudentFinance(student.id, `${student.first_name} ${student.last_name || ''}`.trim())}>
+          <Wallet className="mr-2 h-4 w-4" /> Moliya: qarz va narx
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => router.push(`/students/${student.id}/edit`)}>
           <Edit className="mr-2 h-4 w-4" /> Tahrirlash
