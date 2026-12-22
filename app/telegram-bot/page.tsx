@@ -91,10 +91,18 @@ function Chats() {
     );
   }, [chats, search, filter]);
 
+  // A link from the bell or a toast while this page is already open.
+  const linked = params.get('chat');
+  const [followed, setFollowed] = useState(linked);
+  if (linked !== followed) {
+    setFollowed(linked);
+    if (linked) setOpenId(linked);
+  }
+
   const open = chats?.find((c) => c.chat_id === openId) || null;
 
   const markRead = useCallback((chatId: string) => {
-    setChats((list) => (list || []).map((c) => (c.chat_id === chatId ? { ...c, unread: 0 } : c)));
+    setChats((list) => (list || []).map((c) => (c.chat_id === chatId ? { ...c, unread: 0, support: 0 } : c)));
     void tgAdminApi.read(chatId).catch(() => undefined);
   }, []);
 
@@ -168,8 +176,11 @@ function Chats() {
                       {c.last?.from_bot && <span className={openId === c.chat_id ? 'text-white' : 'text-[#2aabee]'}>Bot: </span>}
                       {preview(c)}
                     </span>
+                    {!!c.support && openId !== c.chat_id && (
+                      <span className="shrink-0 rounded-full bg-[#2aabee1f] px-1.5 py-px text-[11px] font-semibold text-[#1c8fc4]">Murojaat</span>
+                    )}
                     {c.unread > 0 && (
-                      <span className={cn('tabular grid h-[22px] min-w-[22px] shrink-0 place-items-center rounded-full px-1.5 text-[12px] font-semibold', openId === c.chat_id ? 'bg-white text-[#2aabee]' : 'bg-[#2aabee] text-white')}>
+                      <span className={cn('tabular grid h-[22px] min-w-[22px] shrink-0 place-items-center rounded-full px-1.5 text-[12px] font-semibold', openId === c.chat_id ? 'bg-white text-[#2aabee]' : c.support ? 'bg-[#2aabee] text-white' : 'bg-[color-mix(in_oklab,var(--foreground)_14%,transparent)] text-[var(--muted-foreground)]')}>
                         {c.unread}
                       </span>
                     )}

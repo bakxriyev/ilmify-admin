@@ -27,6 +27,8 @@ export interface TgChat {
   group_kind: 'class' | 'family' | 'pending' | null;
   class_group: string | null;
   unread: number;
+  /** Messages sent through "Admin bilan yozishish" that no admin has opened yet. */
+  support?: number;
   active: boolean;
   last: { text: string; type: string; from_bot: boolean; at: string } | null;
 }

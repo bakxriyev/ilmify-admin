@@ -10,12 +10,14 @@ import { cn } from '@/lib/utils';
 import { Drawer, DrawerContent, DrawerTitle, DrawerDescription } from '@/components/ui/drawer';
 import { MOBILE_PRIMARY, filterSections, findActive, itemHref, type NavItem } from './nav';
 import type { ShellAdmin } from './useShellData';
+import { useTgUnread } from '@/lib/tgUnread';
 
 const SPRING = { type: 'spring' as const, stiffness: 520, damping: 40, mass: 0.9 };
 
 export default function MobileTabBar({ admin }: { admin: ShellAdmin | null }) {
   const pathname = usePathname();
   const [more, setMore] = useState(false);
+  const waiting = useTgUnread();
   const features = useCenterFeatures();
   const sections = useMemo(() => filterSections(admin?.role, admin?.permissions ?? null, features), [admin, features]);
   const all = sections.flatMap((s) => s.items);
@@ -63,6 +65,11 @@ export default function MobileTabBar({ admin }: { admin: ShellAdmin | null }) {
           <span className={cn('relative text-[10.5px] leading-none', !activeIsPrimary && active.item ? 'font-semibold text-[var(--foreground)]' : 'font-medium text-[var(--muted-foreground)]')}>
             Yana
           </span>
+          {waiting > 0 && (
+            <span className="tabular absolute right-[18%] top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[#2aabee] px-1 text-[10px] font-semibold text-white">
+              {waiting > 99 ? '99+' : waiting}
+            </span>
+          )}
         </button>
       </nav>
 
@@ -96,6 +103,9 @@ export default function MobileTabBar({ admin }: { admin: ShellAdmin | null }) {
                               <><span className="text-[var(--muted-foreground)]">{i.label} · </span>{c.label}</>
                             ) : c.label}
                           </span>
+                          {c.path === '/telegram-bot' && waiting > 0 && (
+                            <span className="tabular grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-[#2aabee] px-1.5 text-[11px] font-semibold text-white">{waiting}</span>
+                          )}
                           <ChevronRight className="size-4 shrink-0 text-[var(--faint)]" />
                         </Link>
                       );

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { useTgUnread } from '@/lib/tgUnread';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
@@ -243,7 +244,9 @@ function Notifications({ admin }: { admin: ShellAdmin | null }) {
     }
   }, [admin?.id]);
 
-  useEffect(() => { fetchNotifs(); }, [fetchNotifs]);
+  // A new "contact the admin" request also lands in the bell; the sidebar counter tells us when.
+  const waiting = useTgUnread();
+  useEffect(() => { fetchNotifs(); }, [fetchNotifs, waiting]);
 
   useNotificationSocket(
     useCallback((data: any) => {
