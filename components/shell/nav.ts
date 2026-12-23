@@ -4,7 +4,7 @@ import {
   Link2, Phone, Sparkles, BookOpen, Bell, BellRing, PhoneCall, MessageSquare, Bot, Send,
   FileText, MessagesSquare, History, BarChart3, BadgeDollarSign, ShieldCheck,
   Activity, Newspaper, CircleDot, CreditCard, Smartphone, Layers3, CalendarRange, Table2,
-  BookOpenCheck, Coins, Library, Mic, Trophy, type LucideIcon, UserPlus } from 'lucide-react';
+  BookOpenCheck, Coins, Library, Mic, Trophy, type LucideIcon, UserPlus, LogIn } from 'lucide-react';
 
 /** Center switches the super admin controls (coins, homework mode, ...). */
 export type NavFeatures = { coins?: boolean; homework_mode?: 'off' | 'simple' | 'units' } | null;
@@ -56,6 +56,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Guruhlar', path: '/groups', icon: UsersRound, permKey: 'groups' },
       { label: 'Ota-onalar', path: '/parents', icon: Heart, permKey: 'parents' },
       { label: 'Yangi o‘quvchilar', path: '/students/intake', icon: UserPlus, permKey: 'students' },
+      { label: 'Kirishlar', path: '/visits', icon: LogIn, permKey: 'students' },
       { label: 'Telegram chatlar', path: '/telegram-bot', icon: MessagesSquare, permKey: 'telegram', count: 'telegram' },
       {
         label: 'Telegram bot', icon: Bot, permKey: 'telegram',
