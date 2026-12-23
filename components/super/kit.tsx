@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { BookOpenCheck, Building2, Coins, CreditCard, Headphones, Languages, Layers3 } from 'lucide-react';
+import { BookOpenCheck, Building2, Coins, CreditCard, Headphones, Languages, Mic, Layers3 } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import type { CenterFeatures, HomeworkMode } from '@/services/superApi';
@@ -66,11 +66,12 @@ export function FeatureSwitches({
   onChange: (patch: Partial<CenterFeatures>) => void;
   disabled?: boolean;
 }) {
-  const rows: { key: 'coins' | 'online_payments' | 'cd_mock' | 'english_ui'; icon: typeof Coins; title: string; text: string }[] = [
+  const rows: { key: 'coins' | 'online_payments' | 'cd_mock' | 'english_ui' | 'speaking'; icon: typeof Coins; title: string; text: string }[] = [
     { key: 'coins', icon: Coins, title: 'Coin tizimi', text: 'O‘quvchilar to‘g‘ri javob uchun coin oladi va marketda sarflaydi. O‘chiq bo‘lsa ham coinlar hisoblanib boradi.' },
     { key: 'online_payments', icon: CreditCard, title: 'Onlayn to‘lov', text: 'Payme, Click, Uzum, Paynet va karta orqali ilovada to‘lash.' },
     { key: 'cd_mock', icon: Headphones, title: 'CD mock (IELTS)', text: 'Ingliz tili markazlari uchun kompyuterda mock imtihon bo‘limi.' },
     { key: 'english_ui', icon: Languages, title: 'Ingliz tili markazi', text: 'O‘quvchining sayt va ilovadagi menyusi va barcha bo‘limlari ingliz tilida bo‘ladi.' },
+    { key: 'speaking', icon: Mic, title: 'Speaking xonalari', text: 'O‘quvchilar tasodifiy sherik bilan 15 daqiqagacha ovozli va kamerali suhbat qiladi. Markaz administratori o‘zida vaqtincha o‘chirib qo‘ya oladi.' },
   ];
   return (
     <div className="space-y-4">

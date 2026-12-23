@@ -3,11 +3,11 @@ import {
   MapPin, CalendarCheck, DoorOpen, Wallet, CalendarDays, Building2, Receipt,
   Link2, Phone, Sparkles, BookOpen, Bell, BellRing, PhoneCall, MessageSquare, Bot, Send,
   FileText, MessagesSquare, History, BarChart3, BadgeDollarSign, ShieldCheck,
-  Activity, Newspaper, CircleDot, CreditCard, Smartphone, Layers3, CalendarRange, Table2,
+  Activity, AudioLines, Newspaper, CircleDot, CreditCard, Smartphone, Layers3, CalendarRange, Table2,
   BookOpenCheck, Coins, Library, Mic, Trophy, type LucideIcon, UserPlus, LogIn } from 'lucide-react';
 
 /** Center switches the super admin controls (coins, homework mode, ...). */
-export type NavFeatures = { coins?: boolean; homework_mode?: 'off' | 'simple' | 'units' } | null;
+export type NavFeatures = { coins?: boolean; speaking?: boolean; homework_mode?: 'off' | 'simple' | 'units' } | null;
 
 export interface NavLeaf {
   label: string;
@@ -94,6 +94,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Uy vazifalari', path: '/homework', icon: BookOpenCheck, permKey: 'groups', feature: (f) => f.homework_mode === 'simple' },
       { label: 'Baholar', path: '/lms/marks', icon: Table2, permKey: 'groups', feature: (f) => f.homework_mode !== 'off' },
       { label: 'Coin market', path: '/coins/orders', icon: Coins, permKey: 'groups', feature: (f) => !!f.coins },
+      { label: 'Speaking xonalari', path: '/speaking', icon: AudioLines, permKey: 'groups', feature: (f) => !!f.speaking },
       {
         label: 'IELTS mock', icon: Trophy, permKey: 'groups',
         children: [

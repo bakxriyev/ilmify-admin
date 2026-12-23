@@ -133,7 +133,7 @@ function CenterRow({ c }: { c: EducationCenter }) {
   const st = termStatus(c);
   const logo = fileUrl(c.logo ? `uploads/centers/${c.logo}` : null);
   const f = { ...FEATURE_DEFAULTS, ...(c.features || {}) } as CenterFeatures;
-  const on = [f.coins && 'Coin', f.online_payments && 'Onlayn to‘lov', f.cd_mock && 'CD mock', f.english_ui && 'English', f.homework_mode !== 'off' && `Uy vazifasi: ${f.homework_mode === 'units' ? 'unitlar' : 'oddiy'}`].filter(Boolean) as string[];
+  const on = [f.coins && 'Coin', f.online_payments && 'Onlayn to‘lov', f.cd_mock && 'CD mock', f.english_ui && 'English', f.speaking && 'Speaking', f.homework_mode !== 'off' && `Uy vazifasi: ${f.homework_mode === 'units' ? 'unitlar' : 'oddiy'}`].filter(Boolean) as string[];
   return (
     <Link
       href={`/super-admin/centers/${c.id}`}

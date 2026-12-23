@@ -7,6 +7,9 @@ export interface CenterFeatures {
   online_payments: boolean;
   cd_mock: boolean;
   english_ui: boolean;
+  /** Speaking rooms are open for this center; `speaking_on` is the center's own switch. */
+  speaking: boolean;
+  speaking_on: boolean;
   homework_mode: HomeworkMode;
   unit_coins: number;
   unlock_percent: number;
@@ -17,6 +20,8 @@ export const FEATURE_DEFAULTS: CenterFeatures = {
   online_payments: true,
   cd_mock: false,
   english_ui: false,
+  speaking: false,
+  speaking_on: true,
   homework_mode: 'off',
   unit_coins: 100,
   unlock_percent: 60,
