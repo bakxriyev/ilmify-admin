@@ -25,6 +25,7 @@ import {
   Users, Phone, Search, RefreshCw, MessageSquare, Loader2, Sparkles, X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { AttachDialog, ReferrerTag } from '@/components/referral/shared';
 
 const statusConfig: Record<string, { label: string; class: string }> = {
   new: { label: 'Yangi', class: 'bg-blue-100 text-blue-700 border-blue-200' },
@@ -49,6 +50,9 @@ export default function LeadsPage() {
   // Edit dialog
   const [showEdit, setShowEdit] = useState<Lead | null>(null);
   const [editForm, setEditForm] = useState({ status: '', notes: '', callback_date: '' });
+
+  // Who brought the lead
+  const [showReferrer, setShowReferrer] = useState<Lead | null>(null);
 
   // Trial dialog
   const [showTrial, setShowTrial] = useState<Lead | null>(null);
@@ -77,10 +81,10 @@ export default function LeadsPage() {
 
   const filteredLeads = useMemo(() => {
     let result = [...allLeads];
-    if (filterStatus) {
+    if (filterStatus && filterStatus !== 'all') {
       result = result.filter(l => l.status === filterStatus);
     }
-    if (filterSource) {
+    if (filterSource && filterSource !== 'all') {
       result = result.filter(l => String(l.source_id) === filterSource);
     }
     if (search) {
@@ -236,7 +240,7 @@ export default function LeadsPage() {
             </h1>
             <p className="text-gray-500 text-sm">Barcha leadlarni boshqarish, holatlarni ozod o'zgartirish</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => router.push('/leads/call-center')} className="text-green-700 border-green-300 hover:bg-green-50">
               <Phone className="h-4 w-4 mr-1.5" /> Call Center
             </Button>
@@ -335,7 +339,10 @@ export default function LeadsPage() {
                     {leads.map((lead, idx) => (
                       <TableRow key={lead.id} className="hover:bg-gray-50">
                         <TableCell className="text-gray-400 text-xs">{idx + 1}</TableCell>
-                        <TableCell className="font-medium text-sm">{lead.first_name} {lead.last_name}</TableCell>
+                        <TableCell className="font-medium text-sm">
+                          {lead.first_name} {lead.last_name}
+                          {lead.referrer && <ReferrerTag by={lead.referrer} className="mt-0.5 flex" />}
+                        </TableCell>
                         <TableCell>
                           <a href={`tel:${lead.phone_number}`} className="text-blue-600 hover:underline flex items-center gap-1 text-xs">
                             <Phone className="h-3 w-3" /> {lead.phone_number}
@@ -412,6 +419,15 @@ export default function LeadsPage() {
                 <textarea value={editForm.notes} onChange={e => setEditForm({...editForm, notes: e.target.value})}
                   className="w-full border border-gray-300 rounded-lg p-2 text-sm min-h-[100px]" placeholder="Call center izohlari..." />
               </div>
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border)] px-3 py-2">
+                <span className="min-w-0 truncate text-sm">
+                  <span className="text-gray-500">Kim taklif qilgan: </span>
+                  {showEdit?.referrer?.name || 'yozilmagan'}
+                </span>
+                <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={() => { setShowReferrer(showEdit); setShowEdit(null); }}>
+                  {showEdit?.referrer ? "O'zgartirish" : 'Belgilash'}
+                </Button>
+              </div>
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setShowEdit(null)}>Bekor qilish</Button>
                 <Button type="submit" className="bg-blue-600 text-white">Saqlash</Button>
@@ -419,6 +435,15 @@ export default function LeadsPage() {
             </form>
           </DialogContent>
         </Dialog>
+
+        {showReferrer && (
+          <AttachDialog
+            of={{ lead_id: showReferrer.id, name: showReferrer.first_name }}
+            current={showReferrer.referrer ? { id: showReferrer.referrer.referral_id, referrer: showReferrer.referrer.name } : null}
+            onClose={() => setShowReferrer(null)}
+            onDone={() => { setShowReferrer(null); loadData(); }}
+          />
+        )}
 
         {/* Trial Dialog */}
         <Dialog open={!!showTrial} onOpenChange={v => !v && setShowTrial(null)}>

@@ -17,6 +17,8 @@ export interface Lead {
   trial_group_id: number | null;
   student_id: number | null;
   created_at: string;
+  /** The student whose referral link (or word) brought this lead. */
+  referrer?: { id: number; name: string; referral_id: number } | null;
   source?: { id: number; name: string; platform: string; comment?: string; courses?: string };
 }
 

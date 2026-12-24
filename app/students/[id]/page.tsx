@@ -25,6 +25,7 @@ import { CallDialog } from '@/components/people/CallDialog';
 import { ParentDialog } from '@/components/people/ParentDialog';
 import { PayDebtDialog } from '@/components/payments/PayDebtDialog';
 import { StudentFinance } from '@/components/finance/StudentFinance';
+import { StudentReferral } from '@/components/referral/StudentReferral';
 import { attendanceApi } from '@/services/attendanceApi';
 import { useBranch } from '@/lib/branch';
 import api from '@/lib/api';
@@ -39,7 +40,7 @@ const MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'Iyun', 'Iyul', 'Avg
 const WEEK = ['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya'];
 const PARITY: Record<string, string> = { odd: 'Toq kunlar · Du/Ch/Ju', even: 'Juft kunlar · Se/Pa/Sh', everyday: 'Har kuni' };
 
-type Tab = 'overview' | 'payments' | 'attendance' | 'groups' | 'parents';
+type Tab = 'overview' | 'payments' | 'attendance' | 'groups' | 'parents' | 'referral';
 type Debt = { id?: number | string; month: number; year: number; group_id: number; group_name: string; amount: number; month_name: string };
 
 /** Coins come as a number or as { coins, scores }. */
@@ -454,6 +455,7 @@ export default function StudentDetailPage() {
                 { value: 'attendance', label: 'Davomat' },
                 { value: 'groups', label: 'Guruhlar', count: groups.length },
                 { value: 'parents', label: 'Ota-ona', count: parents.length },
+                { value: 'referral', label: 'Referal' },
               ]}
             />
           </PanelBar>
@@ -627,6 +629,8 @@ export default function StudentDetailPage() {
             {tab === 'payments' && (
               <StudentFinance studentId={Number(student.id)} name={fullName} onChanged={() => void Promise.all([loadStudent(), loadMoney()])} />
             )}
+
+            {tab === 'referral' && <StudentReferral studentId={Number(student.id)} name={fullName} />}
 
             {tab === 'attendance' && (
               <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">

@@ -180,6 +180,7 @@ export function StudentFinance({
                       </Chip>
                     )}
                   </p>
+                  {d.discount_note && <p className="tabular text-[12.5px] font-medium text-[var(--ok)]">{d.discount_note}{d.price_before_discount ? `, ${fmt(Number(d.price_before_discount))} o‘rniga` : ''}</p>}
                   <p className="truncate text-[12.5px] text-[var(--muted-foreground)]">
                     {d.group_name}
                     {d.paid_amount ? ` · ${fmt(Number(d.paid_amount))} / ${fmt(Number(d.due_amount ?? d.full_amount))} toʻlangan` : ''}

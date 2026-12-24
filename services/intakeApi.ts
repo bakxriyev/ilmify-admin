@@ -16,6 +16,10 @@ export interface Trial {
   student: { id: number; first_name: string; last_name: string; phone_number: string; photo: string | null };
   group: { id: number; name: string; level: string | null; closed: boolean; teacher: string };
   redirect: { id: number; group: string } | null;
+  /** The student who brought them. */
+  referrer?: { id: number; name: string } | null;
+  /** Set when the trial was booked but who brought them could not be written down. */
+  referral_error?: string;
   password?: string | null; // only right after a new student was created
   created?: boolean;
 }
@@ -30,7 +34,7 @@ const d = <T,>(p: Promise<{ data: T }>) => p.then((r) => r.data);
 
 export const intakeApi = {
   list: (status: TrialStatus, q?: string) => d<TrialList>(api.get('/intake', { params: { status, q: q || undefined } })),
-  create: (b: { student_id?: number; first_name?: string; last_name?: string; phone_number?: string; group_id: number; date: string; note?: string }) => d<Trial>(api.post('/intake', b)),
+  create: (b: { student_id?: number; first_name?: string; last_name?: string; phone_number?: string; group_id: number; date: string; note?: string; referrer_id?: number }) => d<Trial>(api.post('/intake', b)),
   redirect: (id: number, b: { group_id: number; date: string; note?: string }) => d<Trial>(api.post(`/intake/${id}/redirect`, b)),
   accept: (id: number) => d<Trial>(api.post(`/intake/${id}/accept`)),
   reject: (id: number, note: string) => d<Trial>(api.post(`/intake/${id}/reject`, { note })),

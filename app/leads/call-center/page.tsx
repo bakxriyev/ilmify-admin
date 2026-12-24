@@ -24,6 +24,7 @@ import {
   Phone, Search, RefreshCw, Loader2, Sparkles, X, Users, UserX,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { ReferrerTag } from '@/components/referral/shared';
 
 const ccStatusConfig: Record<string, { label: string; class: string }> = {
   new: { label: 'Yangi', class: 'bg-blue-100 text-blue-700 border-blue-200' },
@@ -63,7 +64,7 @@ export default function CallCenterPage() {
 
   const filteredLeads = useMemo(() => {
     let result = [...allLeads];
-    if (filterStatus) {
+    if (filterStatus && filterStatus !== 'all') {
       result = result.filter(l => l.status === filterStatus);
     }
     if (search) {
@@ -242,7 +243,10 @@ export default function CallCenterPage() {
                     {filteredLeads.map((lead, idx) => (
                       <TableRow key={lead.id} className="hover:bg-green-50/30">
                         <TableCell className="text-gray-400 text-xs">{idx + 1}</TableCell>
-                        <TableCell className="font-medium text-sm">{lead.first_name} {lead.last_name}</TableCell>
+                        <TableCell className="font-medium text-sm">
+                          {lead.first_name} {lead.last_name}
+                          {lead.referrer && <ReferrerTag by={lead.referrer} className="mt-0.5 flex" />}
+                        </TableCell>
                         <TableCell>
                           <a href={`tel:${lead.phone_number}`} className="text-green-700 font-medium hover:underline flex items-center gap-1 text-sm">
                             <Phone className="h-3.5 w-3.5" /> {lead.phone_number}

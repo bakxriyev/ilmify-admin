@@ -27,6 +27,7 @@ export type Debt = {
   full_amount?: number;
   paid_amount?: number;
   adjusted?: boolean;
+  discount_note?: string | null;
   status?: string;
 };
 
@@ -422,6 +423,7 @@ export function PayDebtDialog({
                                 {d.group_name}
                                 {d.paid_amount ? ` · ${fmt(Number(d.paid_amount))} toʻlangan` : ''}
                                 {d.adjusted ? ' · qoʻlda oʻzgartirilgan' : ''}
+                                {d.discount_note ? ` · ${d.discount_note}` : ''}
                               </span>
                             </span>
                             <span className="tabular shrink-0 text-[14px] font-semibold text-[var(--bad)]">{fmt(Number(d.amount))}</span>

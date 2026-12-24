@@ -13,6 +13,7 @@ import { PageHead } from '@/components/super/kit';
 import { GroupChooser, initials, useCenterGroups } from '@/components/groups/shared';
 import { dayText, intakeApi, todayIso, UZ_MONTHS, type Trial, type TrialList, type TrialStatus } from '@/services/intakeApi';
 import { apiError } from '@/services/superApi';
+import { ReferrerTag, StudentPicker, type PickedStudent } from '@/components/referral/shared';
 import { cn } from '@/lib/utils';
 
 const TABS: { key: TrialStatus; label: string }[] = [
@@ -185,6 +186,7 @@ function Row({ t, onRedirect, onCancel }: { t: Trial; onRedirect: () => void; on
             {t.group.teacher ? ` · ${t.group.teacher}` : ''}
             {t.group.level ? ` · ${t.group.level}` : ''}
           </p>
+          {t.referrer && <ReferrerTag by={t.referrer} className="mt-1" />}
           <p className="mt-1 flex items-center gap-1.5 text-[12.5px] text-[var(--muted-foreground)]">
             <CalendarClock className="size-3.5" />
             Sinov darsi: <span className="font-medium text-[var(--foreground)]">{relDay(t.date)}{t.time ? `, ${t.time}` : ''}</span>
@@ -234,6 +236,7 @@ function Row({ t, onRedirect, onCancel }: { t: Trial; onRedirect: () => void; on
 function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: (t: Trial) => void }) {
   const groups = useCenterGroups();
   const [f, setF] = useState({ first_name: '', last_name: '', phone: '', group_id: 0, date: todayIso(), note: '' });
+  const [by, setBy] = useState<PickedStudent | null>(null);
   const [busy, setBusy] = useState(false);
   const digits = f.phone.replace(/\D/g, '').replace(/^998(?=\d{9})/, '').slice(0, 9);
   const ok = f.first_name.trim().length >= 2 && digits.length === 9 && f.group_id > 0 && !!f.date;
@@ -241,7 +244,9 @@ function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: (t: Tr
     if (!ok || busy) return;
     setBusy(true);
     try {
-      onDone(await intakeApi.create({ first_name: f.first_name.trim(), last_name: f.last_name.trim(), phone_number: digits, group_id: f.group_id, date: f.date, note: f.note.trim() || undefined }));
+      const done = await intakeApi.create({ first_name: f.first_name.trim(), last_name: f.last_name.trim(), phone_number: digits, group_id: f.group_id, date: f.date, note: f.note.trim() || undefined, referrer_id: by?.id });
+      if (done.referral_error) toast.error(`Sinov darsiga yozildi, lekin taklif saqlanmadi: ${done.referral_error}`, { duration: 7000 });
+      onDone(done);
     } catch (e) {
       toast.error(apiError(e));
     } finally {
@@ -255,7 +260,7 @@ function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: (t: Tr
           <DialogTitle>Sinov darsiga yozish</DialogTitle>
           <DialogDescription>Shu raqamli o‘quvchi bazada bo‘lsa, o‘sha akkaunt ishlatiladi.</DialogDescription>
         </DialogHeader>
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="in-first">Ism</Label>
@@ -286,6 +291,10 @@ function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: (t: Tr
               <Label htmlFor="in-note">Izoh (ixtiyoriy)</Label>
               <Input id="in-note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="masalan: IELTS 6.0 maqsad" />
             </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label>Kim taklif qilgan (ixtiyoriy)</Label>
+            <StudentPicker value={by} onChange={setBy} />
           </div>
         </div>
         <DialogFooter>
@@ -326,7 +335,7 @@ function RedirectDialog({ trial, onClose, onDone }: { trial: Trial; onClose: () 
           </DialogDescription>
         </DialogHeader>
         {trial.note && <p className="rounded-[10px] bg-[color-mix(in_oklab,var(--foreground)_5%,transparent)] px-3 py-2 text-[13px]">“{trial.note}”</p>}
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <div className="space-y-1.5">
             <Label>Yangi guruh</Label>
             <GroupChooser groups={groups} value={groupId} onChange={setGroupId} exclude={trial.group.id} />

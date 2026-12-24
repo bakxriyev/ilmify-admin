@@ -15,6 +15,7 @@ import {
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from '@/components/ui/dialog';
+import { ReferrerTag } from '@/components/referral/shared';
 import { groupStudentsApi, type GroupStudent } from '@/services/groupStudentApi';
 import {
   Sparkles, Users, Phone, RefreshCw, CheckCircle, XCircle, Loader2, GraduationCap, Calendar, Search, X,
@@ -169,6 +170,7 @@ export default function TrialPage() {
                             <div>
                               <p>{ts.student?.first_name} {ts.student?.last_name}</p>
                               {ts.student?.email && <p className="text-xs text-gray-400">{ts.student.email}</p>}
+                              <ReferrerTag by={(ts as { referrer?: { id: number; name: string } | null }).referrer} className="mt-0.5" />
                             </div>
                           </div>
                         </TableCell>
