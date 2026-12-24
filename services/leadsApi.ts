@@ -19,6 +19,10 @@ export interface Lead {
   created_at: string;
   /** The student whose referral link (or word) brought this lead. */
   referrer?: { id: number; name: string; referral_id: number } | null;
+  /** Their trial lesson: the one that waits, else the last one. */
+  trial?: { id: number; status: 'pending' | 'accepted' | 'rejected' | 'cancelled'; group_id: number; group: string; date: string; note: string } | null;
+  /** The group they study in now. */
+  group?: { id: number; name: string } | null;
   source?: { id: number; name: string; platform: string; comment?: string; courses?: string };
 }
 
@@ -47,6 +51,4 @@ export const leadsApi = {
   update: (id: number, data: { status?: string; notes?: string; callback_date?: string }) =>
     api.patch<Lead>(`/leads/${id}`, data).then(r => r.data),
   remove: (id: number) => api.delete(`/leads/${id}`).then(r => r.data),
-  registerTrial: (id: number, data: { group_id: number; student_password?: string }) =>
-    api.post<{ message: string; lead: Lead; student_id: number; group_id: number }>(`/leads/${id}/register-trial`, data).then(r => r.data),
 };

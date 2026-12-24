@@ -13,6 +13,8 @@ export interface CenterFeatures {
   homework_mode: HomeworkMode;
   unit_coins: number;
   unlock_percent: number;
+  /** The center's public Instagram name (set on the stories page). */
+  instagram?: string | null;
 }
 
 export const FEATURE_DEFAULTS: CenterFeatures = {

@@ -20,22 +20,13 @@ import {
 } from '@/components/ui/table';
 import { leadsApi, type Lead } from '@/services/leadsApi';
 import { leadSourcesApi, type LeadSource } from '@/services/leadSourcesApi';
-import { groupsApi, type Group } from '@/services/groupsApi';
+import { apiError } from '@/services/superApi';
+import { LEAD_STATUS, useLeadFlow } from '@/components/leads/flow';
 import {
-  Users, Phone, Search, RefreshCw, MessageSquare, Loader2, Sparkles, X,
+  Users, Phone, RefreshCw, MessageSquare, FlaskConical, X,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { AttachDialog, ReferrerTag } from '@/components/referral/shared';
-
-const statusConfig: Record<string, { label: string; class: string }> = {
-  new: { label: 'Yangi', class: 'bg-blue-100 text-blue-700 border-blue-200' },
-  contacted: { label: "Bog'ilgan", class: 'bg-yellow-100 text-yellow-700 border-yellow-200' },
-  interested: { label: 'Qiziqgan', class: 'bg-green-100 text-green-700 border-green-200' },
-  not_interested: { label: 'Qiziqmagan', class: 'bg-red-100 text-red-700 border-red-200' },
-  trial_registered: { label: 'Probniy dars', class: 'bg-orange-100 text-orange-700 border-orange-200' },
-  enrolled: { label: "Ro'yxatdan o'tgan", class: 'bg-purple-100 text-purple-700 border-purple-200' },
-  archived: { label: 'Arxiv', class: 'bg-gray-100 text-gray-700 border-gray-200' },
-};
 
 export default function LeadsPage() {
   const router = useRouter();
@@ -49,23 +40,14 @@ export default function LeadsPage() {
 
   // Edit dialog
   const [showEdit, setShowEdit] = useState<Lead | null>(null);
-  const [editForm, setEditForm] = useState({ status: '', notes: '', callback_date: '' });
+  const [editForm, setEditForm] = useState({ notes: '', callback_date: '' });
 
   // Who brought the lead
   const [showReferrer, setShowReferrer] = useState<Lead | null>(null);
 
-  // Trial dialog
-  const [showTrial, setShowTrial] = useState<Lead | null>(null);
-  const [groups, setGroups] = useState<Group[]>([]);
-  const [selectedGroupId, setSelectedGroupId] = useState('');
-  const [trialLoading, setTrialLoading] = useState(false);
-
-  // Inline status change
-  const [statusLoadingId, setStatusLoadingId] = useState<number | null>(null);
-
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (quiet = false) => {
     try {
-      setLoading(true);
+      if (!quiet) setLoading(true);
       const [l, src] = await Promise.all([
         leadsApi.getAll(),
         leadSourcesApi.getAll(),
@@ -78,6 +60,7 @@ export default function LeadsPage() {
   }, []);
 
   useEffect(() => { loadData(); }, [loadData]);
+  const flow = useLeadFlow(() => loadData(true));
 
   const filteredLeads = useMemo(() => {
     let result = [...allLeads];
@@ -126,106 +109,29 @@ export default function LeadsPage() {
     setSearch('');
   }, []);
 
-  const handleStatusChange = async (id: number, newStatus: string) => {
-    setStatusLoadingId(id);
-    try {
-      await leadsApi.update(id, { status: newStatus });
-      toast.success(`Holat o'zgartirildi: ${statusConfig[newStatus]?.label || newStatus}`);
-      const updated = allLeads.map(l => l.id === id ? { ...l, status: newStatus } : l);
-      setAllLeads(updated);
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Xatolik');
-    }
-    finally { setStatusLoadingId(null); }
-  };
-
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!showEdit) return;
     try {
       await leadsApi.update(showEdit.id, {
-        status: editForm.status || undefined,
-        notes: editForm.notes || undefined,
-        callback_date: editForm.callback_date || undefined,
+        notes: editForm.notes,
+        callback_date: editForm.callback_date,
       });
-      toast.success('Lead yangilandi');
+      toast.success('Lid yangilandi');
       setShowEdit(null);
-      loadData();
-    } catch { toast.error('Xatolik'); }
-  };
-
-  const openTrialDialog = async (lead: Lead) => {
-    setShowTrial(lead);
-    setSelectedGroupId('');
-    setTrialLoading(true);
-    try {
-      const res = await groupsApi.getAll({ limit: 100 });
-      setGroups(res.data || []);
-    } catch { toast.error('Guruhlarni yuklashda xatolik'); }
-    finally { setTrialLoading(false); }
-  };
-
-  const handleRegisterTrial = async () => {
-    if (!showTrial || !selectedGroupId) return;
-    setTrialLoading(true);
-    try {
-      await leadsApi.registerTrial(showTrial.id, { group_id: Number(selectedGroupId) });
-      toast.success('Probniy darsga yozildi');
-      setShowTrial(null);
-      loadData();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Xatolik');
-    }
-    finally { setTrialLoading(false); }
+      loadData(true);
+    } catch (e) { toast.error(apiError(e)); }
   };
 
   const statCards = [
     { label: 'Jami', value: stats.total, color: 'blue' },
     { label: 'Yangi', value: stats.new, color: 'blue' },
-    { label: "Bog'ilgan", value: stats.contacted, color: 'yellow' },
-    { label: 'Qiziqgan', value: stats.interested, color: 'green' },
-    { label: 'Probniy', value: stats.trial_registered, color: 'orange' },
-    { label: "Ro'yxatdan o'tgan", value: stats.enrolled, color: 'purple' },
+    { label: 'Bog‘lanildi', value: stats.contacted, color: 'yellow' },
+    { label: 'Qiziqqan', value: stats.interested, color: 'green' },
+    { label: 'Sinov darsida', value: stats.trial_registered, color: 'orange' },
+    { label: 'O‘quvchi', value: stats.enrolled, color: 'purple' },
     { label: 'Qiziqmagan', value: stats.not_interested, color: 'red' },
   ];
-
-  const StatusCell = ({ lead }: { lead: Lead }) => {
-    const [changing, setChanging] = useState(false);
-    return (
-      <div className="flex items-center gap-1.5">
-        <Badge className={statusConfig[lead.status]?.class || ''}>
-          {statusConfig[lead.status]?.label || lead.status}
-        </Badge>
-        <Select
-          value=""
-          onValueChange={async (v) => {
-            setChanging(true);
-            await handleStatusChange(lead.id, v);
-            setChanging(false);
-          }}
-          disabled={changing}
-        >
-          <SelectTrigger className="h-6 w-6 p-0 border-0 bg-transparent hover:bg-gray-100 rounded-full">
-            <div className="flex items-center justify-center w-full">
-              {changing ? <Loader2 className="h-3 w-3 animate-spin" /> : <span className="text-xs text-gray-400">✎</span>}
-            </div>
-          </SelectTrigger>
-          <SelectContent align="end">
-            {Object.entries(statusConfig).map(([k, v]) => (
-              k !== lead.status && (
-                <SelectItem key={k} value={k}>
-                  <span className="flex items-center gap-2">
-                    <span className={`w-2 h-2 rounded-full ${v.class.split(' ')[0]}`} />
-                    {v.label}
-                  </span>
-                </SelectItem>
-              )
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-    );
-  };
 
   const anyFilterActive = filterStatus || filterSource || search;
 
@@ -238,16 +144,16 @@ export default function LeadsPage() {
             <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
               <Users className="h-6 w-6 text-blue-600" /> CRM - Leadlar
             </h1>
-            <p className="text-gray-500 text-sm">Barcha leadlarni boshqarish, holatlarni ozod o'zgartirish</p>
+            <p className="text-gray-500 text-sm">Lid sinov darsiga yoziladi, guruhga qo‘shilgach o‘quvchi bo‘ladi</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => router.push('/leads/call-center')} className="text-green-700 border-green-300 hover:bg-green-50">
               <Phone className="h-4 w-4 mr-1.5" /> Call Center
             </Button>
             <Button variant="outline" onClick={() => router.push('/leads/trial')} className="text-orange-600 border-orange-300 hover:bg-orange-50">
-              <Sparkles className="h-4 w-4 mr-1.5" /> Probniy
+              <FlaskConical className="h-4 w-4 mr-1.5" /> Sinov darslari
             </Button>
-            <Button variant="outline" onClick={loadData}><RefreshCw className={`h-4 w-4 mr-1.5 ${loading ? 'animate-spin' : ''}`} /> Yangilash</Button>
+            <Button variant="outline" onClick={() => loadData()}><RefreshCw className={`h-4 w-4 mr-1.5 ${loading ? 'animate-spin' : ''}`} /> Yangilash</Button>
           </div>
         </div>
 
@@ -282,7 +188,7 @@ export default function LeadsPage() {
                   <SelectTrigger className="h-8 w-32 text-sm"><SelectValue placeholder="Barchasi" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">Barchasi</SelectItem>
-                    {Object.entries(statusConfig).map(([k, v]) => (
+                    {Object.entries(LEAD_STATUS).map(([k, v]) => (
                       <SelectItem key={k} value={k}>{v.label}</SelectItem>
                     ))}
                   </SelectContent>
@@ -340,7 +246,7 @@ export default function LeadsPage() {
                       <TableRow key={lead.id} className="hover:bg-gray-50">
                         <TableCell className="text-gray-400 text-xs">{idx + 1}</TableCell>
                         <TableCell className="font-medium text-sm">
-                          {lead.first_name} {lead.last_name}
+                          {lead.first_name} {lead.last_name === '-' ? '' : lead.last_name}
                           {lead.referrer && <ReferrerTag by={lead.referrer} className="mt-0.5 flex" />}
                         </TableCell>
                         <TableCell>
@@ -353,7 +259,7 @@ export default function LeadsPage() {
                         </TableCell>
                         <TableCell className="text-gray-500 max-w-[140px] truncate text-xs">{lead.courses || lead.comment || '-'}</TableCell>
                         <TableCell>
-                          <StatusCell lead={lead} />
+                          {flow.status(lead)}
                         </TableCell>
                         <TableCell className="text-xs text-gray-500">
                           {new Date(lead.created_at).toLocaleDateString('uz-UZ')}
@@ -362,21 +268,23 @@ export default function LeadsPage() {
                           <div className="flex justify-end gap-1">
                             <Button
                               variant="ghost" size="sm"
-                              onClick={() => openTrialDialog(lead)}
-                              className="text-orange-600 h-7 w-7 p-0"
-                              title="Probniy darsga yozish"
-                              disabled={lead.status === 'archived'}
+                              onClick={() => flow.trial(lead)}
+                              className="h-8 w-8 p-0"
+                              title="Sinov darsiga yozish"
+                              aria-label="Sinov darsiga yozish"
+                              disabled={!flow.canTrial(lead)}
                             >
-                              <Sparkles className="h-3.5 w-3.5" />
+                              <FlaskConical className="h-4 w-4" />
                             </Button>
                             <Button
                               variant="ghost" size="sm"
                               onClick={() => {
                                 setShowEdit(lead);
-                                setEditForm({ status: lead.status, notes: lead.notes || '', callback_date: lead.callback_date || '' });
+                                setEditForm({ notes: lead.notes || '', callback_date: lead.callback_date || '' });
                               }}
-                              className="text-blue-600 h-7 w-7 p-0"
-                              title="Batafsil"
+                              className="text-blue-600 h-8 w-8 p-0"
+                              title="Izoh va qayta qo‘ng‘iroq"
+                              aria-label="Izoh va qayta qo‘ng‘iroq"
                             >
                               <MessageSquare className="h-3.5 w-3.5" />
                             </Button>
@@ -399,17 +307,6 @@ export default function LeadsPage() {
               {showEdit && <DialogDescription>{showEdit.first_name} {showEdit.last_name} - {showEdit.phone_number}</DialogDescription>}
             </DialogHeader>
             <form onSubmit={handleUpdate} className="space-y-4">
-              <div className="space-y-2">
-                <Label>Holat</Label>
-                <Select value={editForm.status} onValueChange={v => setEditForm({...editForm, status: v})}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(statusConfig).map(([k, v]) => (
-                      <SelectItem key={k} value={k}>{v.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
               <div className="space-y-2">
                 <Label>Qayta qo'ng'iroq sanasi</Label>
                 <Input type="date" value={editForm.callback_date} onChange={e => setEditForm({...editForm, callback_date: e.target.value})} />
@@ -445,42 +342,7 @@ export default function LeadsPage() {
           />
         )}
 
-        {/* Trial Dialog */}
-        <Dialog open={!!showTrial} onOpenChange={v => !v && setShowTrial(null)}>
-          <DialogContent className="bg-white max-w-md">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Sparkles className="h-5 w-5 text-orange-500" /> Probniy darsga yozish
-              </DialogTitle>
-              {showTrial && <DialogDescription>{showTrial.first_name} {showTrial.last_name} - {showTrial.phone_number}</DialogDescription>}
-            </DialogHeader>
-            <div className="space-y-4 py-2">
-              <div className="space-y-2">
-                <Label>Guruhni tanlang</Label>
-                {trialLoading ? (
-                  <div className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Guruhlar yuklanmoqda...</div>
-                ) : (
-                  <Select value={selectedGroupId} onValueChange={setSelectedGroupId}>
-                    <SelectTrigger><SelectValue placeholder="Guruhni tanlang" /></SelectTrigger>
-                    <SelectContent>
-                      {groups.map(g => (
-                        <SelectItem key={g.id} value={String(g.id)}>
-                          {g.name} {g.level ? `(${g.level.name})` : ''} - {g.student_count || 0} o'quvchi
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              </div>
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setShowTrial(null)}>Bekor qilish</Button>
-              <Button onClick={handleRegisterTrial} disabled={!selectedGroupId || trialLoading} className="bg-orange-600 text-white hover:bg-orange-700">
-                {trialLoading ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Yuklanmoqda...</> : 'Probniy darsga yozish'}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        {flow.dialogs}
       </div>
     </Layout>
   );

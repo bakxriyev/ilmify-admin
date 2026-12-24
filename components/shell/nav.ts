@@ -55,7 +55,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Dashboard', path: '/dashboard', icon: LayoutGrid, permKey: 'dashboard' },
       { label: 'Guruhlar', path: '/groups', icon: UsersRound, permKey: 'groups' },
       { label: 'Ota-onalar', path: '/parents', icon: Heart, permKey: 'parents' },
-      { label: 'Yangi o‘quvchilar', path: '/students/intake', icon: UserPlus, permKey: 'students' },
+      { label: 'Sinov darslari', path: '/students/intake', icon: UserPlus, permKey: 'students' },
       { label: 'Referal', path: '/referrals', icon: UserRoundPlus, permKey: 'students' },
       { label: 'Kirishlar', path: '/visits', icon: LogIn, permKey: 'students' },
       { label: 'Telegram chatlar', path: '/telegram-bot', icon: MessagesSquare, permKey: 'telegram', count: 'telegram' },
@@ -113,7 +113,7 @@ export const NAV_SECTIONS: NavSection[] = [
         children: [
           { label: 'Leadlar', path: '/leads', icon: Users, permKey: 'crm' },
           { label: 'Call Center', path: '/leads/call-center', icon: Phone, permKey: 'crm' },
-          { label: 'Probniy darslar', path: '/leads/trial', icon: Sparkles, permKey: 'crm' },
+          { label: 'Sinov darslari', path: '/leads/trial', icon: Sparkles, permKey: 'crm' },
           { label: 'Kurslar', path: '/leads/courses', icon: BookOpen, permKey: 'crm' },
           { label: 'Manbalar', path: '/leads/sources', icon: Link2, permKey: 'crm' },
         ],

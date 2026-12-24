@@ -4,7 +4,9 @@ export interface Story {
   id: string | number;
   title: string;
   description: string;
-  media_url: string; // e.g., "file-1234567890.png"
+  media_url: string; // e.g., "file-1234567890.png"; empty for an Instagram post
+  /** `p/CODE` or `reel/CODE`: an Instagram post shown in Instagram's own frame. */
+  instagram?: string | null;
   likes: number;
   views: number;
   created_at: string;
@@ -91,6 +93,16 @@ export const storiesApi = {
       console.error('Error uploading story:', error);
       throw error;
     }
+  },
+
+  /** A story from a public Instagram post or reel: only its link is kept. */
+  async addInstagram(data: { title: string; instagram_url: string }): Promise<Story> {
+    return (await api.post('/stories', data)).data;
+  },
+
+  /** The center's public Instagram, shown in the students' panels. An empty name takes it away. */
+  async setInstagram(username: string): Promise<{ instagram: string | null }> {
+    return (await api.patch('/features/me/instagram', { username })).data;
   },
 
   // GET /stories

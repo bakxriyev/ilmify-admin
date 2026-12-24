@@ -24,19 +24,36 @@ export interface Trial {
   created?: boolean;
 }
 
+/** A lead marked "trial lesson" before a group was chosen for it. */
+export interface WaitingLead {
+  id: number;
+  first_name: string;
+  last_name: string;
+  phone_number: string;
+  courses: string | null;
+  created_at: string;
+  referrer: { id: number; name: string } | null;
+}
+
 export interface TrialList {
   status: TrialStatus;
-  counts: { pending: number; accepted: number; rejected: number; to_redirect: number };
+  counts: { pending: number; accepted: number; rejected: number; to_redirect: number; no_group?: number };
   items: Trial[];
+  no_group?: WaitingLead[];
 }
+
+/** Who goes into the group: a lead, a student, or a new person by name and phone. */
+export interface PersonForm { lead_id?: number; student_id?: number; first_name?: string; last_name?: string; phone_number?: string }
 
 const d = <T,>(p: Promise<{ data: T }>) => p.then((r) => r.data);
 
 export const intakeApi = {
   list: (status: TrialStatus, q?: string) => d<TrialList>(api.get('/intake', { params: { status, q: q || undefined } })),
-  create: (b: { student_id?: number; first_name?: string; last_name?: string; phone_number?: string; group_id: number; date: string; note?: string; referrer_id?: number }) => d<Trial>(api.post('/intake', b)),
+  create: (b: PersonForm & { group_id: number; date: string; note?: string; referrer_id?: number }) => d<Trial>(api.post('/intake', b)),
+  /** Into a group: without a trial, or closing the one that waits. */
+  enroll: (b: PersonForm & { group_id: number; date?: string }) => d<Trial>(api.post('/intake/enroll', b)),
   redirect: (id: number, b: { group_id: number; date: string; note?: string }) => d<Trial>(api.post(`/intake/${id}/redirect`, b)),
-  accept: (id: number) => d<Trial>(api.post(`/intake/${id}/accept`)),
+  accept: (id: number, b: { group_id?: number; date?: string } = {}) => d<Trial>(api.post(`/intake/${id}/accept`, b)),
   reject: (id: number, note: string) => d<Trial>(api.post(`/intake/${id}/reject`, { note })),
   cancel: (id: number) => d<{ ok: boolean }>(api.delete(`/intake/${id}`)),
 };

@@ -26,6 +26,13 @@ function load(): Promise<CenterFeatures | null> {
   return inflight;
 }
 
+/** Puts a switch the page has just saved into the shared copy. */
+export function patchCenterFeatures(p: Partial<CenterFeatures>) {
+  if (!cached) return;
+  cached = { at: Date.now(), v: { ...cached.v, ...p } };
+  listeners.forEach((l) => l(cached!.v));
+}
+
 /** The signed-in center's switches (coins, homework mode, ...), shared by the whole shell. */
 export function useCenterFeatures(): CenterFeatures | null {
   const [f, setF] = useState<CenterFeatures | null>(cached?.v ?? null);
