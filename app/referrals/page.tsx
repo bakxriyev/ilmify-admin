@@ -82,7 +82,7 @@ function Referrals() {
         {!o ? (
           failed ? <EmptyState icon={UserRoundPlus} title="Ma’lumot yuklanmadi" text="Sahifani yangilab, qayta urinib ko‘ring." /> : <TableSkeleton rows={3} cols={2} />
         ) : (
-          <div className="grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+          <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
             <SettingsForm key={rev} o={o} busy={busy} onSave={(v) => save(v, 'Saqlandi')} />
             <Top o={o} />
           </div>
@@ -106,7 +106,7 @@ function SettingsForm({ o, busy, onSave }: { o: ReferralOverview; busy: boolean;
   return (
     <form onSubmit={(e) => (e.preventDefault(), !bad && onSave(body))} className="p-5 md:p-6">
       <h2 className="mb-4 text-[17px] font-semibold tracking-[-0.012em]">Bitta do‘st uchun mukofot</h2>
-      <fieldset disabled={busy} className="grid gap-4">
+      <fieldset disabled={busy} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
         <RewardFields v={v} set={setV} coinsOn={o.coins_on} />
         {v.type === 'discount' && (
           <label className="min-w-0 text-[13px] font-medium">

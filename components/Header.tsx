@@ -66,8 +66,8 @@ export default function Header({ admin, center, onSearch, onLogout }: HeaderProp
           <p className="flex min-w-0 items-baseline gap-1.5 text-[16.5px] leading-none tracking-[-0.015em]">
             {crumb && (
               <>
-                <span className="hidden shrink-0 font-medium text-[var(--muted-foreground)] lg:inline">{crumb}</span>
-                <span aria-hidden className="hidden shrink-0 text-[var(--faint)] lg:inline">/</span>
+                <span className="hidden shrink-0 font-medium text-[var(--muted-foreground)] min-[1440px]:inline">{crumb}</span>
+                <span aria-hidden className="hidden shrink-0 text-[var(--faint)] min-[1440px]:inline">/</span>
               </>
             )}
             <span className="truncate font-semibold text-[var(--foreground)]">{title}</span>
