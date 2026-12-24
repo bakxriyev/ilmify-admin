@@ -4,7 +4,7 @@ import {
   Link2, Phone, Sparkles, BookOpen, Bell, BellRing, PhoneCall, MessageSquare, Bot, Send,
   FileText, MessagesSquare, History, BarChart3, BadgeDollarSign, ShieldCheck,
   Activity, AudioLines, Newspaper, CircleDot, CreditCard, Smartphone, Layers3, CalendarRange, Table2,
-  BookOpenCheck, Coins, Library, Mic, Trophy, type LucideIcon, UserPlus, LogIn } from 'lucide-react';
+  BookOpenCheck, Coins, Library, Mic, Star, Trophy, type LucideIcon, UserPlus, LogIn } from 'lucide-react';
 
 /** Center switches the super admin controls (coins, homework mode, ...). */
 export type NavFeatures = { coins?: boolean; speaking?: boolean; homework_mode?: 'off' | 'simple' | 'units' } | null;
@@ -94,6 +94,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Uy vazifalari', path: '/homework', icon: BookOpenCheck, permKey: 'groups', feature: (f) => f.homework_mode === 'simple' },
       { label: 'Baholar', path: '/lms/marks', icon: Table2, permKey: 'groups', feature: (f) => f.homework_mode !== 'off' },
       { label: 'Coin market', path: '/coins/orders', icon: Coins, permKey: 'groups', feature: (f) => !!f.coins },
+      { label: 'Ustozlar reytingi', path: '/teacher-survey', icon: Star, permKey: 'teachers' },
       { label: 'Speaking xonalari', path: '/speaking', icon: AudioLines, permKey: 'groups', feature: (f) => !!f.speaking },
       {
         label: 'IELTS mock', icon: Trophy, permKey: 'groups',
